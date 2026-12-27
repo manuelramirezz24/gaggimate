@@ -5,6 +5,8 @@
 
 class AmoledDisplayDriver : public Driver {
   public:
+    static constexpr int VARIANT_WAVESHARE_164_V1 = 3;
+
     bool isCompatible() override;
     // Detected hw variant index for NVS caching; selectVariant restores it without probing
     int getVariant() const { return variant; }
