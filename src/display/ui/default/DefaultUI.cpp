@@ -98,7 +98,11 @@ static lv_obj_t *portraitButton(lv_obj_t *parent, const char *text, lv_coord_t x
     lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, userData);
     lv_obj_t *label = lv_label_create(button);
     lv_label_set_text(label, text);
-    lv_obj_set_style_text_font(label, fontSize >= 20 ? &lv_font_montserrat_20 : &lv_font_montserrat_16, LV_PART_MAIN);
+    const lv_font_t *buttonFont = fontSize >= 20 ? &lv_font_montserrat_20
+                                  : fontSize >= 16 ? &lv_font_montserrat_16
+                                  : fontSize >= 14 ? &lv_font_montserrat_14
+                                                   : &lv_font_montserrat_12;
+    lv_obj_set_style_text_font(label, buttonFont, LV_PART_MAIN);
     lv_obj_set_style_text_color(label, lv_color_hex(0xF3F7FA), LV_PART_MAIN);
     lv_obj_center(label);
     return button;
@@ -231,7 +235,6 @@ DefaultUI::DefaultUI(Controller *controller, Driver *driver, PluginManager *plug
 void DefaultUI::init() {
     profileManager = controller->getProfileManager();
 #ifdef GAGGIMATE_WAVESHARE_164_V1_1
-    setupState();
     if (shotHistory == nullptr)
         shotHistory = static_cast<ShotSample *>(ps_malloc(SHOT_HISTORY_POINTS * sizeof(ShotSample)));
     resetShotChart(controller->getTargetTemp(), 0.0f);
@@ -401,11 +404,7 @@ void DefaultUI::loop() {
         lastRender = now;
         if (controller->isErrorState())
             changeScreen(SCREEN_ID_STANDBY_SCREEN);
-        updateState();
-        updateSystemStatus();
-        updateWarnings();
-        updateProfileInfo();
-        updateBoiler();
+        // Portrait view bypasses generated EEZ screens; only refresh the live process/chart data it consumes.
         updateBrewProcess();
         updateShotChart();
         renderPortraitUI();
@@ -731,7 +730,7 @@ void DefaultUI::buildPortraitUI() {
     // The content viewport scrolls vertically; the four navigation controls stay fixed.
     portraitMainPanel = lv_obj_create(portraitScreen);
     lv_obj_set_pos(portraitMainPanel, 0, 0);
-    lv_obj_set_size(portraitMainPanel, 280, 408);
+    lv_obj_set_size(portraitMainPanel, 280, 404);
     lv_obj_add_flag(portraitMainPanel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(portraitMainPanel, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(portraitMainPanel, LV_SCROLLBAR_MODE_AUTO);
@@ -763,7 +762,8 @@ void DefaultUI::buildPortraitUI() {
 
     portraitShotChart = lv_chart_create(portraitMainPanel);
     lv_obj_set_pos(portraitShotChart, 12, 176);
-    lv_obj_set_size(portraitShotChart, 256, 126);
+    lv_obj_set_size(portraitShotChart, 256, 96);
+    lv_obj_add_flag(portraitShotChart, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(portraitShotChart, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_opa(portraitShotChart, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_style_border_opa(portraitShotChart, LV_OPA_TRANSP, LV_PART_MAIN);
@@ -780,46 +780,46 @@ void DefaultUI::buildPortraitUI() {
     applyShotChartTheme();
 
     portraitProgressLabel = portraitLabel(portraitMainPanel, "PROFILE TARGET  •  0.0 / 0.0 g",
-                                           12, 306, 256, 20, &lv_font_montserrat_14, muted,
+                                           12, 178, 256, 20, &lv_font_montserrat_14, muted,
                                            LV_TEXT_ALIGN_CENTER);
-    portraitProfileNameLabel = portraitLabel(portraitMainPanel, "Loading profile...", 12, 330, 256, 24,
+    portraitProfileNameLabel = portraitLabel(portraitMainPanel, "Loading profile...", 12, 202, 256, 24,
                                               &lv_font_montserrat_18, white, LV_TEXT_ALIGN_CENTER);
-    portraitProfileDetailsLabel = portraitLabel(portraitMainPanel, "", 12, 353, 256, 18,
+    portraitProfileDetailsLabel = portraitLabel(portraitMainPanel, "", 12, 226, 256, 18,
                                                  &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_CENTER);
 
-    lv_obj_t *actionButton = portraitButton(portraitMainPanel, "START BREW", 14, 378, 252, 46,
-                                             accent, portraitStartStopEvent, this, 20);
-    portraitActionButtonLabel = lv_obj_get_child(actionButton, 0);
+    portraitActionButton = portraitButton(portraitMainPanel, "START BREW", 14, 252, 252, 44,
+                                          accent, portraitStartStopEvent, this, 20);
+    portraitActionButtonLabel = lv_obj_get_child(portraitActionButton, 0);
     lv_obj_set_style_text_color(portraitActionButtonLabel, background, LV_PART_MAIN);
 
-    lv_obj_t *flushButton = lv_btn_create(portraitMainPanel);
-    lv_obj_set_pos(flushButton, 14, 435);
-    lv_obj_set_size(flushButton, 118, 42);
-    lv_obj_set_style_radius(flushButton, 12, LV_PART_MAIN);
-    lv_obj_set_style_border_width(flushButton, 0, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(flushButton, panel, LV_PART_MAIN);
-    lv_obj_add_event_cb(flushButton, portraitFlushPressedEvent, LV_EVENT_PRESSED, this);
-    lv_obj_add_event_cb(flushButton, portraitFlushReleasedEvent, LV_EVENT_RELEASED, this);
-    lv_obj_t *flushLabel = lv_label_create(flushButton);
-    lv_label_set_text(flushLabel, "HOLD TO FLUSH");
+    portraitFlushButton = lv_btn_create(portraitMainPanel);
+    lv_obj_set_pos(portraitFlushButton, 14, 306);
+    lv_obj_set_size(portraitFlushButton, 118, 40);
+    lv_obj_set_style_radius(portraitFlushButton, 12, LV_PART_MAIN);
+    lv_obj_set_style_border_width(portraitFlushButton, 0, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(portraitFlushButton, panel, LV_PART_MAIN);
+    lv_obj_add_event_cb(portraitFlushButton, portraitFlushPressedEvent, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(portraitFlushButton, portraitFlushReleasedEvent, LV_EVENT_RELEASED, this);
+    lv_obj_t *flushLabel = lv_label_create(portraitFlushButton);
+    lv_label_set_text(flushLabel, "HOLD FLUSH");
     lv_obj_set_style_text_font(flushLabel, &lv_font_montserrat_14, LV_PART_MAIN);
     lv_obj_set_style_text_color(flushLabel, white, LV_PART_MAIN);
     lv_obj_center(flushLabel);
 
-    portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP  --°C", 14, 490, 150, 24,
+    portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP  --°C", 14, 360, 150, 24,
                                              &lv_font_montserrat_14, white);
-    portraitTempDownButton = portraitButton(portraitMainPanel, "−", 174, 482, 42, 42, panel,
+    portraitTempDownButton = portraitButton(portraitMainPanel, "−", 174, 352, 42, 40, panel,
                                              portraitTempLowerEvent, this, 20);
-    portraitTempUpButton = portraitButton(portraitMainPanel, "+", 222, 482, 42, 42, panel,
+    portraitTempUpButton = portraitButton(portraitMainPanel, "+", 222, 352, 42, 40, panel,
                                            portraitTempRaiseEvent, this, 20);
 
-    portraitLabel(portraitMainPanel, "BREW TARGET", 14, 535, 136, 22,
-                  &lv_font_montserrat_14, muted);
-    portraitTargetDownButton = portraitButton(portraitMainPanel, "−", 150, 528, 42, 42, panel,
+    portraitTargetVolumeLabel = portraitLabel(portraitMainPanel, "BREW TARGET", 14, 410, 136, 22,
+                                               &lv_font_montserrat_14, muted);
+    portraitTargetDownButton = portraitButton(portraitMainPanel, "−", 150, 402, 42, 40, panel,
                                                portraitTargetLowerEvent, this, 20);
-    portraitTargetUpButton = portraitButton(portraitMainPanel, "+", 198, 528, 42, 42, panel,
+    portraitTargetUpButton = portraitButton(portraitMainPanel, "+", 198, 402, 42, 40, panel,
                                              portraitTargetRaiseEvent, this, 20);
-    portraitButton(portraitMainPanel, "TARE SCALE", 14, 584, 252, 42, panel,
+    portraitButton(portraitMainPanel, "TARE SCALE", 14, 458, 252, 40, panel,
                    portraitTareEvent, this, 16);
 
     portraitPickerPanel = lv_obj_create(portraitScreen);
@@ -878,13 +878,13 @@ void DefaultUI::buildPortraitUI() {
     lv_obj_add_flag(portraitMenuPanel, LV_OBJ_FLAG_HIDDEN);
 
     // Fixed navigation remains visible while the main content scrolls.
-    portraitButton(portraitScreen, "BREW", 3, 412, 64, 40, panel,
+    portraitButton(portraitScreen, "BREW", 4, 412, 65, 40, panel,
                    portraitNavBrewEvent, this, 14);
-    portraitButton(portraitScreen, "MODES", 70, 412, 64, 40, panel,
+    portraitButton(portraitScreen, "MODES", 71, 412, 65, 40, panel,
                    portraitNavModesEvent, this, 14);
-    portraitButton(portraitScreen, "PROFILE", 137, 412, 68, 40, panel,
+    portraitButton(portraitScreen, "PROFILES", 138, 412, 65, 40, panel,
                    portraitNavProfilesEvent, this, 14);
-    portraitButton(portraitScreen, "MENU", 208, 412, 69, 40, panel,
+    portraitButton(portraitScreen, "MENU", 205, 412, 71, 40, panel,
                    portraitNavMenuEvent, this, 14);
 
     portraitReady = false;
@@ -963,13 +963,29 @@ void DefaultUI::renderPortraitUI() {
                                         : controller->getTargetTemp();
     lv_label_set_text_fmt(portraitTargetTempLabel, "TARGET TEMP  %.0f°C", targetTemperature);
 
-    if (active && currentScreen == SCREEN_ID_STATUS_SCREEN) {
+    const bool showShotChart = active && currentScreen == SCREEN_ID_STATUS_SCREEN;
+    const lv_coord_t contentY = showShotChart ? 277 : 178;
+    lv_obj_set_pos(portraitProgressLabel, 12, contentY);
+    lv_obj_set_pos(portraitProfileNameLabel, 12, contentY + 24);
+    lv_obj_set_pos(portraitProfileDetailsLabel, 12, contentY + 48);
+    lv_obj_set_pos(portraitActionButton, 14, contentY + 74);
+    lv_obj_set_pos(portraitFlushButton, 14, contentY + 128);
+    lv_obj_set_pos(portraitTargetTempLabel, 14, contentY + 182);
+    lv_obj_set_pos(portraitTempDownButton, 174, contentY + 174);
+    lv_obj_set_pos(portraitTempUpButton, 222, contentY + 174);
+    lv_obj_set_pos(portraitTargetVolumeLabel, 14, contentY + 230);
+    lv_obj_set_pos(portraitTargetDownButton, 150, contentY + 222);
+    lv_obj_set_pos(portraitTargetUpButton, 198, contentY + 222);
+
+    if (showShotChart) {
         lv_obj_clear_flag(portraitShotChart, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitFlushButton, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_style_text_color(portraitPhaseLabel, lv_color_hex(0xF5F6F7), LV_PART_MAIN);
         lv_label_set_text(portraitActionButtonLabel, "STOP SHOT");
         lv_obj_clear_flag(portraitActionButtonLabel, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(portraitShotChart, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitFlushButton, LV_OBJ_FLAG_HIDDEN);
         if (currentScreen == SCREEN_ID_STANDBY_SCREEN)
             lv_label_set_text(portraitActionButtonLabel, "WAKE / BREW");
         else if (currentScreen == SCREEN_ID_STEAM_SCREEN)
