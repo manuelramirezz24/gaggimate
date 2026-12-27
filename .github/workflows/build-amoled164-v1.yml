@@ -3,6 +3,7 @@ name: Build Waveshare AMOLED 1.64 V1.1 firmware
 on:
   push:
     branches:
+      - master
       - s3-zero-headless
       - custom-amoled-1.10.0-improvements
     paths:
