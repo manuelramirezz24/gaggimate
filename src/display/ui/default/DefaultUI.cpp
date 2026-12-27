@@ -383,7 +383,8 @@ static bool pointerPressed() {
 void DefaultUI::loop() {
 #ifdef GAGGIMATE_WAVESHARE_164_V1_1
     const unsigned long now = ::millis();
-    if (rerender || now - lastRender > (controller->isActive() ? RERENDER_INTERVAL_ACTIVE : RERENDER_INTERVAL_IDLE)) {
+    if (portraitReady &&
+        (rerender || now - lastRender > (controller->isActive() ? RERENDER_INTERVAL_ACTIVE : RERENDER_INTERVAL_IDLE))) {
         rerender = false;
         lastRender = now;
         renderPortraitUI();
