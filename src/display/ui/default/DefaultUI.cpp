@@ -90,14 +90,19 @@ static lv_obj_t *portraitButton(lv_obj_t *parent, const char *text, lv_coord_t x
     lv_obj_t *button = lv_btn_create(parent);
     lv_obj_set_pos(button, x, y);
     lv_obj_set_size(button, width, height);
-    lv_obj_set_style_radius(button, 14, LV_PART_MAIN);
+    lv_obj_set_style_radius(button, 12, LV_PART_MAIN);
     lv_obj_set_style_border_width(button, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(button, 2, LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(button, 0, LV_PART_MAIN);
     lv_obj_set_style_bg_color(button, background, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(button, lv_color_hex(0x087F8C), LV_PART_MAIN | LV_STATE_PRESSED);
     lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, userData);
     lv_obj_t *label = lv_label_create(button);
     lv_label_set_text(label, text);
+    lv_obj_set_width(label, width - 6);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     const lv_font_t *buttonFont = fontSize >= 20 ? &lv_font_montserrat_20
                                   : fontSize >= 16 ? &lv_font_montserrat_16
                                                    : &lv_font_montserrat_14;
