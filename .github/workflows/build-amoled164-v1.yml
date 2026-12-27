@@ -81,7 +81,7 @@ jobs:
           pip install esptool==4.8.1
           python -m esptool --chip esp32s3 merge_bin \
             --output "dist/waveshare-amoled164-v1/gaggimate-waveshare-amoled164-v1-merged.bin" \
-            --flash_mode qio --flash_size 16MB \
+            --flash_mode dio --flash_size 16MB \
             0x0 "dist/waveshare-amoled164-v1/bootloader.bin" \
             0x8000 "dist/waveshare-amoled164-v1/partitions.bin" \
             0x10000 "dist/waveshare-amoled164-v1/firmware.bin" \
