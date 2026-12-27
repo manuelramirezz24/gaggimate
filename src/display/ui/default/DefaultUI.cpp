@@ -100,8 +100,7 @@ static lv_obj_t *portraitButton(lv_obj_t *parent, const char *text, lv_coord_t x
     lv_label_set_text(label, text);
     const lv_font_t *buttonFont = fontSize >= 20 ? &lv_font_montserrat_20
                                   : fontSize >= 16 ? &lv_font_montserrat_16
-                                  : fontSize >= 14 ? &lv_font_montserrat_14
-                                                   : &lv_font_montserrat_12;
+                                                   : &lv_font_montserrat_14;
     lv_obj_set_style_text_font(label, buttonFont, LV_PART_MAIN);
     lv_obj_set_style_text_color(label, lv_color_hex(0xF3F7FA), LV_PART_MAIN);
     lv_obj_center(label);
