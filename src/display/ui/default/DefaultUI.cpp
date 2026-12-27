@@ -290,17 +290,26 @@ void DefaultUI::init() {
     });
     pluginManager->on("controller:brew:start", [this](Event const &event) { changeScreen(SCREEN_ID_STATUS_SCREEN); });
     pluginManager->on("controller:brew:clear", [this](Event const &event) {
-        if (eez_flow_get_current_screen() == SCREEN_ID_STATUS_SCREEN) {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+        if (currentScreen == SCREEN_ID_STATUS_SCREEN)
             changeScreen(SCREEN_ID_BREW_SCREEN);
-        }
+#else
+        if (eez_flow_get_current_screen() == SCREEN_ID_STATUS_SCREEN)
+            changeScreen(SCREEN_ID_BREW_SCREEN);
+#endif
     });
     pluginManager->on("controller:bluetooth:waiting", [this](Event const &) {
         waitingForController = true;
         rerender = true;
     });
     pluginManager->on("controller:brew:confirm", [this](Event const &) {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+        if (currentScreen != SCREEN_ID_BREW_SCREEN)
+            changeScreen(SCREEN_ID_BREW_SCREEN);
+#else
         if (eez_flow_get_current_screen() != SCREEN_ID_BREW_SCREEN)
             changeScreen(SCREEN_ID_BREW_SCREEN);
+#endif
         setBrewConfirmVisible(true);
     });
     // Answered elsewhere (web UI, other client): drop the overlay.
@@ -308,8 +317,13 @@ void DefaultUI::init() {
     pluginManager->on("controller:brew:start", [this](Event const &) { setBrewConfirmVisible(false); });
     pluginManager->on("controller:bluetooth:connect", [this](Event const &) {
         waitingForController = false;
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+        if (currentScreen == SCREEN_ID_STANDBY_SCREEN && !controller->getSystemInfo().protocolMismatch &&
+            !initialized) {
+#else
         if (eez_flow_get_current_screen() == SCREEN_ID_STANDBY_SCREEN && !controller->getSystemInfo().protocolMismatch &&
             !initialized) {
+#endif
             ::Settings &settings = controller->getSettings();
             if (settings.getStartupMode() == MODE_BREW) {
                 changeScreen(SCREEN_ID_BREW_SCREEN);
