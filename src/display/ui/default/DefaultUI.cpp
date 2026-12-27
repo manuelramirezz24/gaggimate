@@ -227,6 +227,10 @@ DefaultUI::DefaultUI(Controller *controller, Driver *driver, PluginManager *plug
 
 void DefaultUI::init() {
     profileManager = controller->getProfileManager();
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    portraitReady = true;
+    rerender = true;
+#endif
     auto triggerRender = [this](Event const &) { rerender = true; };
     pluginManager->on("boiler:currentTemperature:change", [=](Event const &event) {
         int newTemp = static_cast<int>(event.getFloat("value"));
@@ -779,8 +783,8 @@ void DefaultUI::buildPortraitUI() {
                    portraitProfileBackEvent, this, 14);
     lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
 
-    portraitReady = true;
-    renderPortraitUI();
+    // profileManager is assigned later in init(); do not render data before then.
+    portraitReady = false;
 }
 
 void DefaultUI::renderPortraitUI() {
