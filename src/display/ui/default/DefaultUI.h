@@ -103,6 +103,7 @@ class DefaultUI {
     lv_obj_t *portraitTempDownButton = nullptr;
     lv_obj_t *portraitTempUpButton = nullptr;
     lv_obj_t *portraitStatusLabel = nullptr;
+    lv_obj_t *portraitScaleStatusLabel = nullptr;
     lv_obj_t *portraitTempLabel = nullptr;
     lv_obj_t *portraitPressureLabel = nullptr;
     lv_obj_t *portraitTargetTempLabel = nullptr;
