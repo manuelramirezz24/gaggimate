@@ -907,6 +907,7 @@ void DefaultUI::buildPortraitUI() {
     lv_obj_set_pos(portraitWifiQr, 66, 86);
     lv_obj_set_size(portraitWifiQr, 128, 128);
     lv_qrcode_update(portraitWifiQr, "WIFI:S:GaggiMate;;;;", 20);
+    lv_obj_add_flag(portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
     portraitWifiNetworkLabel = portraitLabel(portraitWifiPanel, "NETWORK: GaggiMate", 12, 220, 236, 20,
                                               &lv_font_montserrat_14, white, LV_TEXT_ALIGN_CENTER);
     portraitWifiPasswordLabel = portraitLabel(portraitWifiPanel, "", 12, 244, 236, 20,
@@ -1085,6 +1086,10 @@ void DefaultUI::renderPortraitUI() {
         const wifi_mode_t wifiMode = WiFi.getMode();
         apActive = wifiMode == WIFI_MODE_AP || wifiMode == WIFI_MODE_APSTA;
         wifiConnected = WiFi.status() == WL_CONNECTED;
+        if (apActive || wifiConnected)
+            lv_obj_clear_flag(portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
         if (apActive) {
             lv_label_set_text(portraitWifiInfoLabel, "Scan to join GaggiMate Wi-Fi.\nThen open http://4.4.4.1/");
             lv_label_set_text(portraitWifiNetworkLabel, "NETWORK: GaggiMate");
@@ -1285,7 +1290,12 @@ void DefaultUI::portraitMenuWifiEvent(lv_event_t *e) {
     const wifi_mode_t wifiMode = WiFi.getMode();
     self->apActive = wifiMode == WIFI_MODE_AP || wifiMode == WIFI_MODE_APSTA;
     self->wifiConnected = WiFi.status() == WL_CONNECTED;
-    self->updateAccessQrCode(self->portraitWifiQr);
+    if (self->apActive || self->wifiConnected) {
+        lv_obj_clear_flag(self->portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
+        self->updateAccessQrCode(self->portraitWifiQr);
+    } else {
+        lv_obj_add_flag(self->portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
+    }
     self->rerender = true;
 }
 void DefaultUI::portraitWifiBackEvent(lv_event_t *e) {
