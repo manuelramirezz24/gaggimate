@@ -1,0 +1,106 @@
+name: Build Waveshare AMOLED 1.64 V1 firmware
+
+on:
+  push:
+    branches:
+      - s3-zero-headless
+    paths:
+      - ".github/workflows/build-amoled164-v1.yml"
+      - "boards/waveshare_esp32_s3_touch_amoled_164_v1.json"
+      - "partitions/gaggimate_waveshare_amoled164_v1_16mb.csv"
+      - "platformio.ini"
+      - "src/display/**"
+      - "src/version.h"
+      - "lib/OTA/**"
+      - "data/**"
+      - "scripts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: waveshare-amoled164-v1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-amoled164-v1:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build embedded web interface
+        run: ./scripts/build_webui.sh
+
+      - name: Compile Waveshare AMOLED 1.64 V1 firmware
+        run: pio run -e display-waveshare-amoled164-v1
+
+      - name: Preserve firmware boot files
+        run: |
+          set -euo pipefail
+          BUILD_DIR=".pio/build/display-waveshare-amoled164-v1"
+          OUT_DIR="dist/waveshare-amoled164-v1"
+          mkdir -p "$OUT_DIR"
+          cp "$BUILD_DIR/bootloader.bin" "$OUT_DIR/bootloader.bin"
+          cp "$BUILD_DIR/partitions.bin" "$OUT_DIR/partitions.bin"
+          cp "$BUILD_DIR/firmware.bin" "$OUT_DIR/firmware.bin"
+          test "$(stat -c %s "$OUT_DIR/firmware.bin")" -le 6291456
+          ls -lh "$OUT_DIR"
+
+      - name: Build LittleFS profile storage
+        run: pio run -t buildfs -e display-waveshare-amoled164-v1
+
+      - name: Preserve LittleFS image
+        run: |
+          set -euo pipefail
+          cp ".pio/build/display-waveshare-amoled164-v1/littlefs.bin" "dist/waveshare-amoled164-v1/littlefs.bin"
+          ls -lh dist/waveshare-amoled164-v1
+
+      - name: Create complete USB flash image
+        run: |
+          set -euo pipefail
+          pip install esptool==4.8.1
+          python -m esptool --chip esp32s3 merge_bin \
+            --output "dist/waveshare-amoled164-v1/gaggimate-waveshare-amoled164-v1-merged.bin" \
+            --flash_mode qio --flash_size 16MB \
+            0x0 "dist/waveshare-amoled164-v1/bootloader.bin" \
+            0x8000 "dist/waveshare-amoled164-v1/partitions.bin" \
+            0x10000 "dist/waveshare-amoled164-v1/firmware.bin" \
+            0xC10000 "dist/waveshare-amoled164-v1/littlefs.bin"
+
+      - name: Verify firmware outputs
+        run: |
+          set -euo pipefail
+          test -s dist/waveshare-amoled164-v1/bootloader.bin
+          test -s dist/waveshare-amoled164-v1/partitions.bin
+          test -s dist/waveshare-amoled164-v1/firmware.bin
+          test -s dist/waveshare-amoled164-v1/littlefs.bin
+          test -s dist/waveshare-amoled164-v1/gaggimate-waveshare-amoled164-v1-merged.bin
+          test "$(stat -c %s dist/waveshare-amoled164-v1/gaggimate-waveshare-amoled164-v1-merged.bin)" -eq 16777216
+          ls -lh dist/waveshare-amoled164-v1/*.bin
+
+      - name: Publish firmware artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: gaggimate-waveshare-amoled164-v1
+          if-no-files-found: error
+          path: dist/waveshare-amoled164-v1/*.bin
