@@ -78,10 +78,10 @@ class Amoled_DisplayPanel : public Display {
     void wakeup();
 
     // GaggiMate's existing UI is authored at 480x480. The 1.64-inch panel
-    // renders that square UI downscaled into the center of its 456x280 landscape
+    // renders that square UI downscaled into the center of its 280x456 portrait
     // viewport; all other panels keep their native dimensions.
     uint16_t width() override {
-#ifdef GAGGIMATE_WAVESHARE_164_V1
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
         return 480;
 #else
         return hwConfig.lcd_width;
@@ -89,7 +89,7 @@ class Amoled_DisplayPanel : public Display {
     }
 
     uint16_t height() override {
-#ifdef GAGGIMATE_WAVESHARE_164_V1
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
         return 480;
 #else
         return hwConfig.lcd_height;
@@ -117,7 +117,7 @@ class Amoled_DisplayPanel : public Display {
     TouchDrvInterface *_touchDrv = nullptr;
     Arduino_DataBus *displayBus = nullptr;
     CO5300 *display = nullptr;
-#ifdef GAGGIMATE_WAVESHARE_164_V1
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
     uint16_t *scaledBuffer = nullptr;
 #endif
 
