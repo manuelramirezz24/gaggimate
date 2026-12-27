@@ -15,7 +15,13 @@ class AmoledDisplayDriver : public Driver {
     void setBrightness(int brightness) override { panel->setBrightness(brightness); };
     bool supportsSDCard() override;
     bool installSDCard() override;
-    bool supportsUART() override { return true; }
+    bool supportsUART() override {
+#ifdef GAGGIMATE_WAVESHARE_164_V1
+        return false; // This build connects to the controller over Bluetooth LE.
+#else
+        return true;
+#endif
+    }
     UartConf getUARTConf() override { return {UART_TX_PIN, UART_RX_PIN}; }
 
     static AmoledDisplayDriver *getInstance() {
