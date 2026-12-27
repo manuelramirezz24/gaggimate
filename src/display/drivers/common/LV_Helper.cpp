@@ -86,6 +86,8 @@ void beginLvglHelper(Display &board, bool debug) {
     disp_drv.ver_res = board.height();
     disp_drv.flush_cb = disp_flush;
     disp_drv.draw_buf = &draw_buf;
+    // Keep partial refresh on the V1.1 single-buffer direct-mode panel.
+    // Forcing full refresh here caused visible blanking during repeated LVGL frames.
     disp_drv.full_refresh = 0;
     disp_drv.direct_mode = board.supportsDirectMode();
     disp_drv.user_data = &board;

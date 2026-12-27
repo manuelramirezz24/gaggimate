@@ -15,6 +15,9 @@
 #include <cmath>
 #include <display/main.h>
 #include <display/plugins/SmartDosePlugin.h>
+#ifndef GAGGIMATE_SIM
+#include <display/plugins/BLEScalePlugin.h>
+#endif
 #include <display/ui/utils/effects.h>
 #include <esp32-hal-psram.h>
 #include <utility>
@@ -66,6 +69,51 @@ static void formatDuration(unsigned long ms, char *buf, size_t len) {
 }
 
 static float clampPercentage(float pct) { return pct < 0.0f ? 0.0f : (pct > 100.0f ? 100.0f : pct); }
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+static lv_obj_t *portraitLabel(lv_obj_t *parent, const char *text, lv_coord_t x, lv_coord_t y,
+                               lv_coord_t width, lv_coord_t height, const lv_font_t *font,
+                               lv_color_t color, lv_text_align_t align = LV_TEXT_ALIGN_LEFT) {
+    lv_obj_t *label = lv_label_create(parent);
+    lv_label_set_text(label, text);
+    lv_obj_set_pos(label, x, y);
+    lv_obj_set_size(label, width, height);
+    lv_obj_set_style_text_font(label, font, LV_PART_MAIN);
+    lv_obj_set_style_text_color(label, color, LV_PART_MAIN);
+    lv_obj_set_style_text_align(label, align, LV_PART_MAIN);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    return label;
+}
+
+static lv_obj_t *portraitButton(lv_obj_t *parent, const char *text, lv_coord_t x, lv_coord_t y,
+                                lv_coord_t width, lv_coord_t height, lv_color_t background,
+                                lv_event_cb_t callback, void *userData, uint8_t fontSize = 16) {
+    lv_obj_t *button = lv_btn_create(parent);
+    lv_obj_set_pos(button, x, y);
+    lv_obj_set_size(button, width, height);
+    lv_obj_set_style_radius(button, 12, LV_PART_MAIN);
+    lv_obj_set_style_border_width(button, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(button, 2, LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(button, 0, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(button, background, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(button, lv_color_hex(0x087F8C), LV_PART_MAIN | LV_STATE_PRESSED);
+    if (callback != nullptr)
+        lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, userData);
+    lv_obj_t *label = lv_label_create(button);
+    lv_label_set_text(label, text);
+    lv_obj_set_width(label, width - 6);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    const lv_font_t *buttonFont = fontSize >= 20 ? &lv_font_montserrat_20
+                                  : fontSize >= 16 ? &lv_font_montserrat_16
+                                                   : &lv_font_montserrat_14;
+    lv_obj_set_style_text_font(label, buttonFont, LV_PART_MAIN);
+    lv_obj_set_style_text_color(label, lv_color_hex(0xF3F7FA), LV_PART_MAIN);
+    lv_obj_center(label);
+    return button;
+}
+#endif
+
 
 // Shot chart styling, after the community concept UI: thin lines, endpoint dot, no grid or fill.
 // Theme color slots (Pressure, Progress, Temperature, Warning) so the chart matches the rest of the UI.
@@ -191,6 +239,13 @@ DefaultUI::DefaultUI(Controller *controller, Driver *driver, PluginManager *plug
 
 void DefaultUI::init() {
     profileManager = controller->getProfileManager();
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    if (shotHistory == nullptr)
+        shotHistory = static_cast<ShotSample *>(ps_malloc(SHOT_HISTORY_POINTS * sizeof(ShotSample)));
+    resetShotChart(controller->getTargetTemp(), 0.0f);
+    portraitReady = true;
+    rerender = true;
+#endif
     auto triggerRender = [this](Event const &) { rerender = true; };
     pluginManager->on("boiler:currentTemperature:change", [=](Event const &event) {
         int newTemp = static_cast<int>(event.getFloat("value"));
@@ -241,17 +296,26 @@ void DefaultUI::init() {
     });
     pluginManager->on("controller:brew:start", [this](Event const &event) { changeScreen(SCREEN_ID_STATUS_SCREEN); });
     pluginManager->on("controller:brew:clear", [this](Event const &event) {
-        if (eez_flow_get_current_screen() == SCREEN_ID_STATUS_SCREEN) {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+        if (currentScreen == SCREEN_ID_STATUS_SCREEN)
             changeScreen(SCREEN_ID_BREW_SCREEN);
-        }
+#else
+        if (eez_flow_get_current_screen() == SCREEN_ID_STATUS_SCREEN)
+            changeScreen(SCREEN_ID_BREW_SCREEN);
+#endif
     });
     pluginManager->on("controller:bluetooth:waiting", [this](Event const &) {
         waitingForController = true;
         rerender = true;
     });
     pluginManager->on("controller:brew:confirm", [this](Event const &) {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+        if (currentScreen != SCREEN_ID_BREW_SCREEN)
+            changeScreen(SCREEN_ID_BREW_SCREEN);
+#else
         if (eez_flow_get_current_screen() != SCREEN_ID_BREW_SCREEN)
             changeScreen(SCREEN_ID_BREW_SCREEN);
+#endif
         setBrewConfirmVisible(true);
     });
     // Answered elsewhere (web UI, other client): drop the overlay.
@@ -259,8 +323,13 @@ void DefaultUI::init() {
     pluginManager->on("controller:brew:start", [this](Event const &) { setBrewConfirmVisible(false); });
     pluginManager->on("controller:bluetooth:connect", [this](Event const &) {
         waitingForController = false;
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+        if (currentScreen == SCREEN_ID_STANDBY_SCREEN && !controller->getSystemInfo().protocolMismatch &&
+            !initialized) {
+#else
         if (eez_flow_get_current_screen() == SCREEN_ID_STANDBY_SCREEN && !controller->getSystemInfo().protocolMismatch &&
             !initialized) {
+#endif
             ::Settings &settings = controller->getSettings();
             if (settings.getStartupMode() == MODE_BREW) {
                 changeScreen(SCREEN_ID_BREW_SCREEN);
@@ -338,6 +407,30 @@ static bool pointerPressed() {
 }
 
 void DefaultUI::loop() {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    const unsigned long now = ::millis();
+    if (touchFlushHeld) {
+        if (!controller->isActive()) {
+            touchFlushHeld = false;
+        } else if (!pointerPressed()) {
+            touchFlushHeld = false;
+            controller->onFlushRelease();
+        }
+    }
+    if (portraitReady &&
+        (rerender || now - lastRender > (controller->isActive() ? RERENDER_INTERVAL_ACTIVE : RERENDER_INTERVAL_IDLE))) {
+        rerender = false;
+        lastRender = now;
+        if (controller->isErrorState())
+            changeScreen(SCREEN_ID_STANDBY_SCREEN);
+        // Portrait view bypasses generated EEZ screens; only refresh the live process/chart data it consumes.
+        updateBrewProcess();
+        updateShotChart();
+        renderPortraitUI();
+    }
+    lv_task_handler();
+    return;
+#else
     const unsigned long now = ::millis();
     const unsigned long diff = now - lastRender;
 
@@ -426,6 +519,7 @@ void DefaultUI::loop() {
         }
     }
     lv_task_handler();
+#endif
 }
 
 void DefaultUI::loopProfiles() {
@@ -517,10 +611,20 @@ void DefaultUI::onWelcomeContinue() {
 }
 
 void DefaultUI::changeScreen(ScreensEnum screen) {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    currentScreen = targetScreen = screen;
+    portraitMenuOpen = false;
+    portraitModesOpen = false;
+    portraitWifiOpen = false;
+    portraitProfilePicker = screen == SCREEN_ID_NEW_PROFILE_SCREEN;
+    rerender = true;
+    return;
+#else
     targetScreen = welcomeActive ? SCREEN_ID_WELCOME_SCREEN : screen;
     brewScreenState = BrewScreenState::Brew;
     rerender = true;
     // Reset some submenus
+#endif
 }
 
 void DefaultUI::changeBrewScreenMode(BrewScreenState state) {
@@ -529,6 +633,15 @@ void DefaultUI::changeBrewScreenMode(BrewScreenState state) {
 }
 
 void DefaultUI::onProfileSwitch() {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    currentProfileIdx = 0;
+    portraitWifiOpen = false;
+    portraitMenuOpen = false;
+    portraitModesOpen = false;
+    portraitProfilePicker = true;
+    rerender = true;
+    return;
+#endif
     currentProfileIdx = 0;
     profileDetailsVisible = false;
     changeScreen(SCREEN_ID_NEW_PROFILE_SCREEN);
@@ -569,6 +682,9 @@ void DefaultUI::onProfileSelect() {
         return;
     }
     profileDirty = false;
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    portraitProfilePicker = false;
+#endif
     changeScreen(SCREEN_ID_BREW_SCREEN);
 }
 
@@ -578,6 +694,14 @@ void DefaultUI::onVolumetricDelete() {
 }
 
 void DefaultUI::setupPanel() {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    buildPortraitUI();
+    lv_scr_load(portraitScreen);
+    lv_task_handler();
+    delay(100);
+    setBrightness(controller->getSettings().getMainBrightness());
+    return;
+#else
     ui_init();
     gaugeSetpointsInside = controller->areGaugeSetpointsInside();
     applyGaugeSetpointStyle(gaugeSetpointsInside);
@@ -604,7 +728,619 @@ void DefaultUI::setupPanel() {
     // Set initial brightness based on settings
     const ::Settings &settings = controller->getSettings();
     setBrightness(settings.getMainBrightness());
+#endif
 }
+
+
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+void DefaultUI::buildPortraitUI() {
+    const lv_color_t background = lv_color_hex(0x050607);
+    const lv_color_t panel = lv_color_hex(0x101317);
+    const lv_color_t muted = lv_color_hex(0x838A92);
+    const lv_color_t white = lv_color_hex(0xF5F6F7);
+    const lv_color_t red = lv_color_hex(0xE85B55);
+    const lv_color_t green = lv_color_hex(0x53D9A0);
+    const lv_color_t accent = lv_color_hex(0x293742);
+
+    portraitScreen = lv_obj_create(nullptr);
+    lv_obj_clear_flag(portraitScreen, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(portraitScreen, background, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(portraitScreen, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(portraitScreen, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(portraitScreen, 0, LV_PART_MAIN);
+
+    // The content viewport scrolls vertically; the four navigation controls stay fixed.
+    portraitMainPanel = lv_obj_create(portraitScreen);
+    lv_obj_set_pos(portraitMainPanel, 0, 0);
+    lv_obj_set_size(portraitMainPanel, 280, 404);
+    lv_obj_add_flag(portraitMainPanel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(portraitMainPanel, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(portraitMainPanel, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_bg_color(portraitMainPanel, background, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(portraitMainPanel, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(portraitMainPanel, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(portraitMainPanel, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_row(portraitMainPanel, 0, LV_PART_MAIN);
+
+    portraitStatusLabel = portraitLabel(portraitMainPanel, "GAGGIMATE  •  WAITING FOR MACHINE",
+                                        12, 6, 256, 18, &lv_font_montserrat_14, muted,
+                                        LV_TEXT_ALIGN_CENTER);
+    portraitPhaseLabel = portraitLabel(portraitMainPanel, "READY TO BREW", 12, 31, 256, 25,
+                                       &lv_font_montserrat_20, white, LV_TEXT_ALIGN_CENTER);
+    portraitTimerLabel = portraitLabel(portraitMainPanel, "0:00", 12, 56, 256, 47,
+                                       &lv_font_montserrat_34, white, LV_TEXT_ALIGN_CENTER);
+
+    portraitTempLabel = portraitLabel(portraitMainPanel, "--°C", 22, 111, 108, 28,
+                                      &lv_font_montserrat_18, red, LV_TEXT_ALIGN_CENTER);
+    portraitFlowLabel = portraitLabel(portraitMainPanel, "--.- ml/s", 150, 111, 108, 28,
+                                      &lv_font_montserrat_18, green, LV_TEXT_ALIGN_CENTER);
+
+    portraitScaleStatusLabel = portraitLabel(portraitMainPanel, "SCALE NOT CONNECTED",
+                                              12, 145, 118, 18, &lv_font_montserrat_14, muted);
+    portraitWeightLabel = portraitLabel(portraitMainPanel, "--.- g", 126, 137, 142, 31,
+                                        &lv_font_montserrat_24, white, LV_TEXT_ALIGN_RIGHT);
+
+    portraitShotChart = lv_chart_create(portraitMainPanel);
+    lv_obj_set_pos(portraitShotChart, 12, 176);
+    lv_obj_set_size(portraitShotChart, 256, 96);
+    lv_obj_add_flag(portraitShotChart, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(portraitShotChart, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_opa(portraitShotChart, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_border_opa(portraitShotChart, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_line_width(portraitShotChart, 0, LV_PART_MAIN);
+    styleTrendChart(portraitShotChart, SHOT_CHART_POINTS);
+    shotChart = portraitShotChart;
+    for (int i = 0; i < SHOT_SERIES_COUNT; i++) {
+        shotSeries[i] = lv_chart_add_series(portraitShotChart, lv_color_hex(0), LV_CHART_AXIS_PRIMARY_Y);
+        lv_chart_set_ext_y_array(portraitShotChart, shotSeries[i], shotPoints[i]);
+    }
+    lv_obj_add_event_cb(portraitShotChart, shotChartDrawCb, LV_EVENT_DRAW_PART_BEGIN, this);
+    lv_obj_add_event_cb(portraitShotChart, shotChartDrawCb, LV_EVENT_DRAW_PART_END, this);
+    lv_obj_add_event_cb(portraitShotChart, shotChartBackgroundCb, LV_EVENT_DRAW_MAIN_BEGIN, this);
+    applyShotChartTheme();
+
+    portraitProgressLabel = portraitLabel(portraitMainPanel, "PROFILE TARGET  •  0.0 / 0.0 g",
+                                           12, 178, 256, 20, &lv_font_montserrat_14, muted,
+                                           LV_TEXT_ALIGN_CENTER);
+    portraitProfileNameLabel = portraitLabel(portraitMainPanel, "Loading profile...", 12, 202, 256, 24,
+                                              &lv_font_montserrat_18, white, LV_TEXT_ALIGN_CENTER);
+    portraitProfileDetailsLabel = portraitLabel(portraitMainPanel, "", 12, 226, 256, 18,
+                                                 &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_CENTER);
+
+    portraitActionButton = portraitButton(portraitMainPanel, LV_SYMBOL_PLAY "  PLAY", 14, 252, 252, 48,
+                                          accent, nullptr, this, 20);
+    portraitActionButtonLabel = lv_obj_get_child(portraitActionButton, 0);
+    portraitActionHintLabel = portraitLabel(portraitMainPanel, "HOLD TO FLUSH  •  RELEASE TO STOP",
+                                              12, 302, 256, 18, &lv_font_montserrat_14,
+                                              lv_color_hex(0x838A92), LV_TEXT_ALIGN_CENTER);
+    lv_obj_add_event_cb(portraitActionButton, portraitActionPressedEvent, LV_EVENT_PRESSED, this);
+    lv_obj_add_event_cb(portraitActionButton, portraitActionLongPressedEvent, LV_EVENT_LONG_PRESSED, this);
+    lv_obj_add_event_cb(portraitActionButton, portraitActionReleasedEvent, LV_EVENT_RELEASED, this);
+
+    portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP  --°C", 14, 326, 150, 24,
+                                             &lv_font_montserrat_14, white);
+    portraitTempDownButton = portraitButton(portraitMainPanel, "−", 174, 318, 42, 40, panel,
+                                             portraitTempLowerEvent, this, 20);
+    portraitTempUpButton = portraitButton(portraitMainPanel, "+", 222, 318, 42, 40, panel,
+                                           portraitTempRaiseEvent, this, 20);
+
+    portraitTargetVolumeLabel = portraitLabel(portraitMainPanel, "BREW TARGET", 14, 376, 136, 22,
+                                               &lv_font_montserrat_14, muted);
+    portraitTargetDownButton = portraitButton(portraitMainPanel, "−", 150, 368, 42, 40, panel,
+                                               portraitTargetLowerEvent, this, 20);
+    portraitTargetUpButton = portraitButton(portraitMainPanel, "+", 198, 368, 42, 40, panel,
+                                             portraitTargetRaiseEvent, this, 20);
+    portraitTareButton = portraitButton(portraitMainPanel, "TARE SCALE", 14, 424, 252, 40, panel,
+                                        portraitTareEvent, this, 16);
+
+    portraitPickerPanel = lv_obj_create(portraitScreen);
+    lv_obj_set_pos(portraitPickerPanel, 10, 22);
+    lv_obj_set_size(portraitPickerPanel, 260, 370);
+    lv_obj_clear_flag(portraitPickerPanel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(portraitPickerPanel, panel, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(portraitPickerPanel, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(portraitPickerPanel, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(portraitPickerPanel, 18, LV_PART_MAIN);
+    portraitLabel(portraitPickerPanel, "CHOOSE PROFILE", 14, 18, 232, 22,
+                  &lv_font_montserrat_16, muted, LV_TEXT_ALIGN_CENTER);
+    portraitPickerNameLabel = portraitLabel(portraitPickerPanel, "Loading...", 14, 80, 232, 56,
+                                             &lv_font_montserrat_20, white, LV_TEXT_ALIGN_CENTER);
+    portraitPickerDetailsLabel = portraitLabel(portraitPickerPanel, "", 14, 143, 232, 28,
+                                                &lv_font_montserrat_14, green, LV_TEXT_ALIGN_CENTER);
+    portraitButton(portraitPickerPanel, "PREVIOUS", 14, 205, 108, 42, background,
+                   portraitProfilePreviousEvent, this, 16);
+    portraitButton(portraitPickerPanel, "NEXT", 138, 205, 108, 42, background,
+                   portraitProfileNextEvent, this, 16);
+    portraitButton(portraitPickerPanel, "USE PROFILE", 14, 266, 232, 44, accent,
+                   portraitProfileSelectEvent, this, 16);
+    portraitButton(portraitPickerPanel, "BACK", 14, 324, 232, 32, background,
+                   portraitProfileBackEvent, this, 14);
+    lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+
+    portraitMenuPanel = lv_obj_create(portraitScreen);
+    lv_obj_set_pos(portraitMenuPanel, 10, 22);
+    lv_obj_set_size(portraitMenuPanel, 260, 380);
+    lv_obj_add_flag(portraitMenuPanel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(portraitMenuPanel, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(portraitMenuPanel, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_bg_color(portraitMenuPanel, panel, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(portraitMenuPanel, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(portraitMenuPanel, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(portraitMenuPanel, 18, LV_PART_MAIN);
+    portraitMenuTitleLabel = portraitLabel(portraitMenuPanel, "MODES & MENU", 12, 12, 236, 24,
+                                            &lv_font_montserrat_18, white, LV_TEXT_ALIGN_CENTER);
+    portraitMenuInfoLabel = portraitLabel(portraitMenuPanel, "Choose a mode or return to brewing.",
+                                           14, 42, 232, 32, &lv_font_montserrat_14, muted,
+                                           LV_TEXT_ALIGN_CENTER);
+    portraitButton(portraitMenuPanel, "BREW", 14, 84, 232, 42, background,
+                   portraitModeBrewEvent, this, 16);
+    portraitButton(portraitMenuPanel, "STEAM", 14, 136, 232, 42, background,
+                   portraitModeSteamEvent, this, 16);
+    portraitButton(portraitMenuPanel, "HOT WATER", 14, 188, 232, 42, background,
+                   portraitModeWaterEvent, this, 16);
+    portraitButton(portraitMenuPanel, "GRIND", 14, 240, 232, 42, background,
+                   portraitModeGrindEvent, this, 16);
+    portraitButton(portraitMenuPanel, "WI-FI SETUP", 14, 292, 110, 42, background,
+                    portraitMenuWifiEvent, this, 14);
+    portraitButton(portraitMenuPanel, "DEVICE INFO", 136, 292, 110, 42, background,
+                    portraitMenuInfoEvent, this, 14);
+    portraitButton(portraitMenuPanel, "STANDBY", 14, 344, 110, 36, background,
+                    portraitMenuStandbyEvent, this, 14);
+    portraitButton(portraitMenuPanel, "BACK", 136, 344, 110, 36, accent,
+                    portraitMenuBackEvent, this, 14);
+    lv_obj_add_flag(portraitMenuPanel, LV_OBJ_FLAG_HIDDEN);
+
+    portraitWifiPanel = lv_obj_create(portraitScreen);
+    lv_obj_set_pos(portraitWifiPanel, 10, 22);
+    lv_obj_set_size(portraitWifiPanel, 260, 380);
+    lv_obj_clear_flag(portraitWifiPanel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(portraitWifiPanel, panel, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(portraitWifiPanel, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(portraitWifiPanel, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(portraitWifiPanel, 18, LV_PART_MAIN);
+    portraitLabel(portraitWifiPanel, "WI-FI SETUP", 12, 12, 236, 24,
+                  &lv_font_montserrat_18, white, LV_TEXT_ALIGN_CENTER);
+    portraitWifiInfoLabel = portraitLabel(portraitWifiPanel, "Scan to join GaggiMate setup Wi-Fi.",
+                                           14, 42, 232, 38, &lv_font_montserrat_14, muted,
+                                           LV_TEXT_ALIGN_CENTER);
+    portraitWifiQr = lv_qrcode_create(portraitWifiPanel, 128, lv_color_black(), lv_color_white());
+    lv_obj_set_pos(portraitWifiQr, 66, 86);
+    lv_obj_set_size(portraitWifiQr, 128, 128);
+    lv_qrcode_update(portraitWifiQr, "WIFI:S:GaggiMate;;;;", 20);
+    lv_obj_add_flag(portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
+    portraitWifiNetworkLabel = portraitLabel(portraitWifiPanel, "NETWORK: GaggiMate", 12, 220, 236, 20,
+                                              &lv_font_montserrat_14, white, LV_TEXT_ALIGN_CENTER);
+    portraitWifiPasswordLabel = portraitLabel(portraitWifiPanel, "", 12, 244, 236, 20,
+                                               &lv_font_montserrat_14, green, LV_TEXT_ALIGN_CENTER);
+    portraitButton(portraitWifiPanel, "BACK", 14, 336, 232, 36, accent,
+                   portraitWifiBackEvent, this, 14);
+    lv_obj_add_flag(portraitWifiPanel, LV_OBJ_FLAG_HIDDEN);
+
+    // Fixed navigation remains visible while the main content scrolls.
+    portraitButton(portraitScreen, "BREW", 4, 412, 65, 40, panel,
+                   portraitNavBrewEvent, this, 14);
+    portraitButton(portraitScreen, "MODES", 71, 412, 65, 40, panel,
+                   portraitNavModesEvent, this, 14);
+    portraitButton(portraitScreen, "PROFILES", 138, 412, 65, 40, panel,
+                   portraitNavProfilesEvent, this, 14);
+    portraitButton(portraitScreen, "MENU", 205, 412, 71, 40, panel,
+                   portraitNavMenuEvent, this, 14);
+
+    portraitReady = false;
+}
+
+void DefaultUI::renderPortraitUI() {
+    if (!portraitReady || portraitScreen == nullptr)
+        return;
+
+    const bool active = controller->isBrewActive();
+    const bool processActive = controller->isActive();
+    const bool connected = controller->getClientController()->isConnected();
+    const bool wifi = WiFi.status() == WL_CONNECTED;
+    String status = connected ? "GAGGIMATE  •  MACHINE CONNECTED" : "GAGGIMATE  •  WAITING FOR MACHINE";
+    if (wifi)
+        status += "  •  WIFI";
+    lv_label_set_text(portraitStatusLabel, status.c_str());
+
+    const bool scaleConnected = controller->isScaleSourceHealthy(controller->getEffectiveScaleSource());
+    String scaleStatus = scaleConnected ? controller->getActiveScaleSourceName() : "SCALE NOT CONNECTED";
+    lv_label_set_text(portraitScaleStatusLabel, scaleStatus.c_str());
+    lv_obj_set_style_text_color(portraitScaleStatusLabel, scaleConnected ? lv_color_hex(0x53D9A0) : lv_color_hex(0x838A92),
+                                LV_PART_MAIN);
+    if (scaleConnected)
+        lv_label_set_text_fmt(portraitWeightLabel, "%.1f g", activeWeight);
+    else
+        lv_label_set_text(portraitWeightLabel, "--.- g");
+
+    const float displayTemp = currentScreen == SCREEN_ID_STEAM_SCREEN && dualBoiler
+                                  ? controller->getCurrentSteamTemp()
+                                  : controller->getCurrentTemp();
+    lv_label_set_text_fmt(portraitTempLabel, "%.0f°C", displayTemp);
+    lv_label_set_text_fmt(portraitFlowLabel, "%.1f ml/s", controller->getCurrentPumpFlow());
+
+    const Profile &selected = profileManager->getSelectedProfile();
+    const char *phase = "READY TO BREW";
+    if (currentScreen == SCREEN_ID_STATUS_SCREEN && active && brewProcess.phase_name() != nullptr &&
+        brewProcess.phase_name()[0] != '\0')
+        phase = brewProcess.phase_name();
+    else if (currentScreen == SCREEN_ID_STANDBY_SCREEN)
+        phase = "STANDBY";
+    else if (currentScreen == SCREEN_ID_STEAM_SCREEN)
+        phase = "STEAM";
+    else if (currentScreen == SCREEN_ID_WATER_SCREEN)
+        phase = "HOT WATER";
+    else if (currentScreen == SCREEN_ID_GRIND_SCREEN)
+        phase = "GRIND";
+    lv_label_set_text(portraitPhaseLabel, phase);
+
+    char totalTime[12];
+    formatDuration(static_cast<unsigned long>(selected.getTotalDuration() * 1000.0f), totalTime, sizeof(totalTime));
+    const char *elapsed = active && brewProcess.elapsed_time() != nullptr ? brewProcess.elapsed_time() : "0:00";
+    lv_label_set_text(portraitTimerLabel, currentScreen == SCREEN_ID_STATUS_SCREEN ? elapsed : totalTime);
+
+    if (active && currentScreen == SCREEN_ID_STATUS_SCREEN) {
+        if (brewProcess.phase_value_is_weight()) {
+            lv_label_set_text_fmt(portraitProgressLabel, "%.1f / %.1f g  •  %.0f%%",
+                                  brewProcess.phase_value_current(), brewProcess.phase_value_target(),
+                                  brewProcess.elapsed_percentage());
+        } else {
+            lv_label_set_text_fmt(portraitProgressLabel, "%.1f / %.1f s  •  %.0f%%",
+                                  brewProcess.phase_value_current(), brewProcess.phase_value_target(),
+                                  brewProcess.elapsed_percentage());
+        }
+    } else {
+        lv_label_set_text_fmt(portraitProgressLabel, "TARGET  %.0f g  •  PROFILE  %s",
+                              selected.getTotalVolume(), totalTime);
+    }
+
+    lv_label_set_text(portraitProfileNameLabel, selected.label.c_str());
+    lv_label_set_text_fmt(portraitProfileDetailsLabel, "%.0f°C  •  %lu s  •  %.0f g",
+                          selected.temperature, static_cast<unsigned long>(selected.getTotalDuration()),
+                          selected.getTotalVolume());
+    const float targetTemperature = currentScreen == SCREEN_ID_STEAM_SCREEN && dualBoiler
+                                        ? controller->getTargetSteamTemp()
+                                        : controller->getTargetTemp();
+    lv_label_set_text_fmt(portraitTargetTempLabel, "TARGET TEMP  %.0f°C", targetTemperature);
+
+    const bool showShotChart = active && currentScreen == SCREEN_ID_STATUS_SCREEN;
+    const lv_coord_t contentY = showShotChart ? 277 : 178;
+    lv_obj_set_pos(portraitProgressLabel, 12, contentY);
+    lv_obj_set_pos(portraitProfileNameLabel, 12, contentY + 24);
+    lv_obj_set_pos(portraitProfileDetailsLabel, 12, contentY + 48);
+    lv_obj_set_pos(portraitActionButton, 14, contentY + 74);
+    lv_obj_set_pos(portraitActionHintLabel, 12, contentY + 123);
+    lv_obj_set_pos(portraitTargetTempLabel, 14, contentY + 148);
+    lv_obj_set_pos(portraitTempDownButton, 174, contentY + 140);
+    lv_obj_set_pos(portraitTempUpButton, 222, contentY + 140);
+    lv_obj_set_pos(portraitTargetVolumeLabel, 14, contentY + 198);
+    lv_obj_set_pos(portraitTargetDownButton, 150, contentY + 190);
+    lv_obj_set_pos(portraitTargetUpButton, 198, contentY + 190);
+    lv_obj_set_pos(portraitTareButton, 14, contentY + 246);
+
+    if (showShotChart) {
+        lv_obj_clear_flag(portraitShotChart, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_style_text_color(portraitPhaseLabel, lv_color_hex(0xF5F6F7), LV_PART_MAIN);
+        lv_label_set_text(portraitActionButtonLabel, LV_SYMBOL_STOP "  STOP SHOT");
+    } else {
+        lv_obj_add_flag(portraitShotChart, LV_OBJ_FLAG_HIDDEN);
+        if (currentScreen == SCREEN_ID_STANDBY_SCREEN)
+            lv_label_set_text(portraitActionButtonLabel, LV_SYMBOL_PLAY "  WAKE / BREW");
+        else if (currentScreen == SCREEN_ID_STEAM_SCREEN) {
+            if (controller->isSteamControlsAvailable())
+                lv_label_set_text(portraitActionButtonLabel, controller->isSteamHeaterActive() ? "STOP STEAM" : "STEAM OFF");
+            else
+                lv_label_set_text(portraitActionButtonLabel, processActive ? LV_SYMBOL_STOP "  STOP STEAM" : "STEAM OFF");
+        } else if (currentScreen == SCREEN_ID_WATER_SCREEN)
+            lv_label_set_text(portraitActionButtonLabel, controller->isWaterValveActive() ? "STOP WATER" : "START WATER");
+        else if (currentScreen == SCREEN_ID_GRIND_SCREEN)
+            lv_label_set_text(portraitActionButtonLabel, controller->isGrindActive() ? "STOP GRIND" : "START GRIND");
+        else
+            lv_label_set_text(portraitActionButtonLabel, LV_SYMBOL_PLAY "  PLAY");
+    }
+
+    const bool showBrewControls = !processActive && currentScreen != SCREEN_ID_STANDBY_SCREEN;
+    if (showBrewControls) {
+        lv_obj_clear_flag(portraitTargetTempLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitTempDownButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitTempUpButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitTargetDownButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitTargetUpButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitTareButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitActionHintLabel, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(portraitTargetTempLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitTempDownButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitTempUpButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitTargetDownButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitTargetUpButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitTareButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitActionHintLabel, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    if (portraitProfilePicker) {
+        lv_obj_add_flag(portraitMainPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitMenuPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitWifiPanel, LV_OBJ_FLAG_HIDDEN);
+        String name = "No favorite profiles";
+        String details = "Add favorites in the web UI";
+        {
+            std::lock_guard<std::mutex> guard(profilesMutex);
+            if (!favoritedProfiles.empty() && currentProfileIdx >= 0 &&
+                currentProfileIdx < static_cast<int>(favoritedProfiles.size())) {
+                const Profile &preview = favoritedProfiles[currentProfileIdx];
+                name = preview.label;
+                char detailBuf[80];
+                snprintf(detailBuf, sizeof(detailBuf), "%.0f°C  •  %lu s  •  %.0f g", preview.temperature,
+                         static_cast<unsigned long>(preview.getTotalDuration()), preview.getTotalVolume());
+                details = detailBuf;
+            }
+        }
+        lv_label_set_text(portraitPickerNameLabel, name.c_str());
+        lv_label_set_text(portraitPickerDetailsLabel, details.c_str());
+    } else if (portraitWifiOpen) {
+        lv_obj_add_flag(portraitMainPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitMenuPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitWifiPanel, LV_OBJ_FLAG_HIDDEN);
+        const wifi_mode_t wifiMode = WiFi.getMode();
+        apActive = wifiMode == WIFI_MODE_AP || wifiMode == WIFI_MODE_APSTA;
+        wifiConnected = WiFi.status() == WL_CONNECTED;
+        if (apActive || wifiConnected)
+            lv_obj_clear_flag(portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
+        if (apActive) {
+            lv_label_set_text(portraitWifiInfoLabel, "Scan to join GaggiMate Wi-Fi.\nThen open http://4.4.4.1/");
+            lv_label_set_text(portraitWifiNetworkLabel, "NETWORK: GaggiMate");
+            const String password = "PASSWORD: " + controller->getSettings().getWifiApPassword();
+            lv_label_set_text(portraitWifiPasswordLabel, password.c_str());
+        } else if (wifiConnected) {
+            lv_label_set_text(portraitWifiInfoLabel, "Scan to open the GaggiMate web interface.\nUse the address below.");
+            const String network = "CONNECTED: " + controller->getSettings().getWifiSsid();
+            lv_label_set_text(portraitWifiNetworkLabel, network.c_str());
+            const String address = "WEB: http://" + WiFi.localIP().toString() + "/";
+            lv_label_set_text(portraitWifiPasswordLabel, address.c_str());
+        } else {
+            lv_label_set_text(portraitWifiInfoLabel, "No Wi-Fi access point is active.\nRestart the display to start setup.");
+            lv_label_set_text(portraitWifiNetworkLabel, "NETWORK: disconnected");
+            lv_label_set_text(portraitWifiPasswordLabel, "");
+        }
+    } else if (portraitMenuOpen) {
+        lv_obj_add_flag(portraitMainPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitWifiPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitMenuPanel, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_clear_flag(portraitMainPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitMenuPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitWifiPanel, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void DefaultUI::portraitStartStopEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    if (self->currentScreen == SCREEN_ID_STANDBY_SCREEN) {
+        self->controller->deactivate();
+        self->controller->setMode(MODE_BREW);
+        self->changeScreen(SCREEN_ID_BREW_SCREEN);
+    } else if (self->currentScreen == SCREEN_ID_STATUS_SCREEN && self->controller->isBrewActive()) {
+        self->controller->deactivate();
+        self->controller->clear();
+    } else if (self->currentScreen == SCREEN_ID_STEAM_SCREEN) {
+        if (self->controller->isSteamControlsAvailable())
+            self->controller->toggleSteamHeater();
+        else if (self->controller->isActive())
+            self->controller->deactivate();
+    } else if (self->currentScreen == SCREEN_ID_WATER_SCREEN) {
+        if (self->controller->getSystemInfo().capabilities.dualBoiler)
+            self->controller->toggleWaterValve();
+        else
+            self->controller->isActive() ? self->controller->deactivate() : self->controller->activate();
+    } else if (self->currentScreen == SCREEN_ID_GRIND_SCREEN) {
+        self->controller->isGrindActive() ? self->controller->deactivateGrind() : self->controller->activateGrind();
+    } else {
+        if (self->controller->getMode() != MODE_BREW)
+            self->controller->setMode(MODE_BREW);
+        self->controller->activate();
+    }
+    self->rerender = true;
+}
+
+void DefaultUI::portraitProfileOpenEvent(lv_event_t *e) {
+    static_cast<DefaultUI *>(lv_event_get_user_data(e))->onProfileSwitch();
+}
+void DefaultUI::portraitProfilePreviousEvent(lv_event_t *e) {
+    static_cast<DefaultUI *>(lv_event_get_user_data(e))->onPreviousProfile();
+}
+void DefaultUI::portraitProfileNextEvent(lv_event_t *e) {
+    static_cast<DefaultUI *>(lv_event_get_user_data(e))->onNextProfile();
+}
+void DefaultUI::portraitProfileSelectEvent(lv_event_t *e) {
+    static_cast<DefaultUI *>(lv_event_get_user_data(e))->onProfileSelect();
+}
+void DefaultUI::portraitProfileBackEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitProfilePicker = false;
+    self->rerender = true;
+}
+void DefaultUI::portraitTempLowerEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->markProfileDirty();
+    if (self->currentScreen == SCREEN_ID_STEAM_SCREEN && self->controller->isSteamControlsAvailable())
+        self->controller->lowerSteamTemp();
+    else
+        self->controller->lowerTemp();
+    self->rerender = true;
+}
+void DefaultUI::portraitTempRaiseEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->markProfileDirty();
+    if (self->currentScreen == SCREEN_ID_STEAM_SCREEN && self->controller->isSteamControlsAvailable())
+        self->controller->raiseSteamTemp();
+    else
+        self->controller->raiseTemp();
+    self->rerender = true;
+}
+void DefaultUI::portraitTargetLowerEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    if (self->currentScreen == SCREEN_ID_GRIND_SCREEN)
+        self->controller->lowerGrindTarget();
+    else
+        self->controller->lowerBrewTarget();
+    self->rerender = true;
+}
+void DefaultUI::portraitTargetRaiseEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    if (self->currentScreen == SCREEN_ID_GRIND_SCREEN)
+        self->controller->raiseGrindTarget();
+    else
+        self->controller->raiseBrewTarget();
+    self->rerender = true;
+}
+void DefaultUI::portraitTareEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    SmartDose.onTare(true);
+    SmartDose.onTare(false);
+    self->controller->getClientController()->tare();
+    self->controller->getClientController()->tareHardwareScale();
+    BLEScales.tare();
+    self->rerender = true;
+}
+void DefaultUI::portraitNavBrewEvent(lv_event_t *e) {
+    portraitModeBrewEvent(e);
+}
+void DefaultUI::portraitNavModesEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitWifiOpen = false;
+    self->portraitMenuOpen = true;
+    self->portraitModesOpen = true;
+    lv_label_set_text(self->portraitMenuTitleLabel, "SELECT MODE");
+    lv_label_set_text(self->portraitMenuInfoLabel, "Choose a machine mode.");
+    self->rerender = true;
+}
+void DefaultUI::portraitNavProfilesEvent(lv_event_t *e) {
+    static_cast<DefaultUI *>(lv_event_get_user_data(e))->onProfileSwitch();
+}
+void DefaultUI::portraitNavMenuEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitWifiOpen = false;
+    self->portraitMenuOpen = true;
+    self->portraitModesOpen = false;
+    lv_label_set_text(self->portraitMenuTitleLabel, "GAGGIMATE MENU");
+    lv_label_set_text(self->portraitMenuInfoLabel, "Select a mode, check device status, or return to brewing.");
+    self->rerender = true;
+}
+void DefaultUI::portraitModeBrewEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->controller->deactivate();
+    self->controller->setMode(MODE_BREW);
+    self->changeScreen(SCREEN_ID_BREW_SCREEN);
+}
+void DefaultUI::portraitModeSteamEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->controller->deactivate();
+    if (!self->controller->isSteamControlsAvailable()) {
+        self->controller->setMode(MODE_STEAM);
+        self->controller->activate();
+    }
+    self->portraitMenuOpen = false;
+    self->portraitModesOpen = false;
+    self->changeScreen(SCREEN_ID_STEAM_SCREEN);
+}
+void DefaultUI::portraitModeWaterEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->controller->deactivate();
+    self->controller->setMode(MODE_WATER);
+    self->changeScreen(SCREEN_ID_WATER_SCREEN);
+}
+void DefaultUI::portraitModeGrindEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->controller->deactivate();
+    self->controller->setMode(MODE_GRIND);
+    self->changeScreen(SCREEN_ID_GRIND_SCREEN);
+}
+void DefaultUI::portraitMenuBackEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitMenuOpen = false;
+    self->portraitModesOpen = false;
+    self->rerender = true;
+}
+void DefaultUI::portraitMenuInfoEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    const String info = String(self->controller->getSystemStateMessage()) + "\n" +
+                        (WiFi.status() == WL_CONNECTED ? "Wi-Fi: " + WiFi.localIP().toString() : "Wi-Fi: disconnected") +
+                        "\nDisplay: " + BUILD_GIT_VERSION +
+                        "\nController: " + self->controller->getSystemInfo().version.c_str();
+    lv_label_set_text(self->portraitMenuTitleLabel, "DEVICE STATUS");
+    lv_label_set_text(self->portraitMenuInfoLabel, info.c_str());
+    self->rerender = true;
+}
+void DefaultUI::portraitMenuStandbyEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->controller->activateStandby();
+    self->changeScreen(SCREEN_ID_STANDBY_SCREEN);
+}
+void DefaultUI::portraitMenuWifiEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitMenuOpen = false;
+    self->portraitModesOpen = false;
+    self->portraitWifiOpen = true;
+    const wifi_mode_t wifiMode = WiFi.getMode();
+    self->apActive = wifiMode == WIFI_MODE_AP || wifiMode == WIFI_MODE_APSTA;
+    self->wifiConnected = WiFi.status() == WL_CONNECTED;
+    if (self->apActive || self->wifiConnected) {
+        lv_obj_clear_flag(self->portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
+        self->updateAccessQrCode(self->portraitWifiQr);
+    } else {
+        lv_obj_add_flag(self->portraitWifiQr, LV_OBJ_FLAG_HIDDEN);
+    }
+    self->rerender = true;
+}
+void DefaultUI::portraitWifiBackEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitWifiOpen = false;
+    self->portraitMenuOpen = true;
+    self->portraitModesOpen = false;
+    lv_label_set_text(self->portraitMenuTitleLabel, "GAGGIMATE MENU");
+    lv_label_set_text(self->portraitMenuInfoLabel, "Select a mode, configure Wi-Fi, or check device status.");
+    self->rerender = true;
+}
+void DefaultUI::portraitActionPressedEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitActionLongPressConsumed = false;
+    self->portraitActionFlushActive = false;
+}
+void DefaultUI::portraitActionLongPressedEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    if ((self->currentScreen != SCREEN_ID_BREW_SCREEN && self->currentScreen != SCREEN_ID_STATUS_SCREEN) ||
+        self->controller->isActive())
+        return;
+    self->portraitActionLongPressConsumed = true;
+    // Holding the idle brew button starts a flush; the release ends it.
+    self->controller->onFlush();
+    self->onTouchFlushStart();
+    self->portraitActionFlushActive = self->touchFlushHeld;
+    self->rerender = true;
+}
+void DefaultUI::portraitActionReleasedEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    if (self->portraitActionFlushActive) {
+        self->portraitActionFlushActive = false;
+        if (self->touchFlushHeld) {
+            self->touchFlushHeld = false;
+            self->controller->onFlushRelease();
+        }
+    } else if (!self->portraitActionLongPressConsumed) {
+        portraitStartStopEvent(e);
+    }
+    self->portraitActionLongPressConsumed = false;
+    self->rerender = true;
+}
+#endif
+
+
 
 void DefaultUI::setupState() {
     eez::flow::setGlobalVariable(FLOW_GLOBAL_VARIABLE_SET_DOSE_STATE, IntegerValue(0));
@@ -1100,10 +1836,16 @@ void DefaultUI::resetShotChart(float targetTemperature, float targetWeight) {
 }
 
 void DefaultUI::updateShotChart() {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    // The portrait target owns a native chart instead of the generated EEZ chart.
+    if (shotChart == nullptr)
+        return;
+#else
     if (objects.shot_chart == nullptr)
         return;
     if (objects.shot_chart != shotChart)
         setupShotChart();
+#endif
 
     std::lock_guard<std::recursive_mutex> guard(controller->getProcessLock());
     Process *process = controller->getProcess();
@@ -1143,13 +1885,17 @@ void DefaultUI::updateShotChart() {
 void DefaultUI::addShotChartSample(float weight) {
     if (shotHistory == nullptr)
         return;
-    const float pressure = controller->getCurrentPressure();
+    const float pressure = pressureAvailable ? controller->getCurrentPressure() : NAN;
     const float flow = controller->getCurrentPumpFlow();
-    const float targetPressure = controller->getTargetPressure();
+    const float targetPressure = pressureAvailable ? controller->getTargetPressure() : NAN;
     const float targetFlow = controller->getTargetFlow();
-    shotFlowRange = growShotRange(shotFlowRange, LV_MAX(LV_MAX(pressure, flow), LV_MAX(targetPressure, targetFlow)), 2.0f);
+    const float pressureForRange = pressureAvailable ? pressure : 0.0f;
+    const float targetPressureForRange = pressureAvailable ? targetPressure : 0.0f;
+    shotFlowRange = growShotRange(shotFlowRange,
+                                  LV_MAX(LV_MAX(pressureForRange, flow), LV_MAX(targetPressureForRange, targetFlow)), 2.0f);
     shotWeightRange = growShotRange(shotWeightRange, weight, 10.0f);
-    shotMaxPressure = LV_MAX(shotMaxPressure, pressure);
+    if (pressureAvailable)
+        shotMaxPressure = LV_MAX(shotMaxPressure, pressure);
     shotFlowSum += flow;
     shotFlowSamples++;
 

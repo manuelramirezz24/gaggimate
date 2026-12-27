@@ -3,6 +3,7 @@
 #include "pin_config.h"
 #include <algorithm>
 #include <esp_adc_cal.h>
+#include <esp32-hal-psram.h>
 
 Amoled_DisplayPanel::Amoled_DisplayPanel(const AmoledHwConfig &hw_config)
     : hwConfig(hw_config), displayBus(nullptr), display(nullptr), _touchDrv(nullptr), _wakeupMethod(WAKEUP_FROM_NONE),
@@ -157,9 +158,11 @@ uint8_t Amoled_DisplayPanel::getPoint(int16_t *x_array, int16_t *y_array, uint8_
     uint8_t points = _touchDrv->getPoint(x_array, y_array, get_point);
 
     for (uint8_t i = 0; i < points; i++) {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+        // The V1.1 touch controller already reports native portrait-panel coordinates.
+#else
         int16_t rawX = x_array[i] + hwConfig.lcd_gram_offset_x;
         int16_t rawY = y_array[i] + hwConfig.lcd_gram_offset_y;
-
         switch (_rotation) {
         case 1: // 90°
             x_array[i] = rawY;
@@ -178,6 +181,7 @@ uint8_t Amoled_DisplayPanel::getPoint(int16_t *x_array, int16_t *y_array, uint8_
             y_array[i] = rawY;
             break;
         }
+#endif
     }
 
     return points;
@@ -209,9 +213,10 @@ uint16_t Amoled_DisplayPanel::getBattVoltage(void) {
 }
 
 void Amoled_DisplayPanel::pushColors(uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t *data) {
-    if (displayBus && display) {
-        display->draw16bitRGBBitmap(x, y, data, width, height);
+    if (!displayBus || !display || data == nullptr) {
+        return;
     }
+    display->draw16bitRGBBitmap(x, y, data, width, height);
 }
 
 void Amoled_DisplayPanel::setRotation(uint8_t rotation) {
@@ -250,7 +255,8 @@ bool Amoled_DisplayPanel::initTouch() {
         ESP_LOGI("Amoled_DisplayPanel", "Successfully initialized %s!\n", _touchDrv->getModelName());
 
         touchType = TOUCH_FT3168;
-        panelType = DISPLAY_1_43_INCHES;
+        panelType = (hwConfig.lcd_width == 280 && hwConfig.lcd_height == 456) ? DISPLAY_1_64_INCHES
+                                                                               : DISPLAY_1_43_INCHES;
         return true;
     }
     delete tmp2;
@@ -282,8 +288,11 @@ bool Amoled_DisplayPanel::initDisplay(Amoled_Display_Panel_Color_Order colorOrde
     }
 
     switch (panelType) {
+    case DISPLAY_1_64_INCHES:
+        setRotation(hwConfig.rotation);
+        break;
     case DISPLAY_1_75_INCHES:
-        setRotation(hwConfig.rotation_175);
+        setRotation(hwConfig.rotation);
         break;
     case DISPLAY_1_43_INCHES:
     case DISPLAY_UNKNOWN:

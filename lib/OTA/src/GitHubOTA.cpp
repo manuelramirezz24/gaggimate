@@ -83,7 +83,13 @@ bool GitHubOTA::isUpdateAvailable(bool controller) const {
     if (controller) {
         return _controller_update_required;
     }
+#ifdef GAGGIMATE_S3ZERO_HEADLESS
+    // The 4 MB S3 Zero layout has one factory app slot so the full image fits.
+    // Display firmware must be updated over USB; controller OTA over BLE remains available.
+    return false;
+#else
     return _screen_update_required;
+#endif
 }
 
 void GitHubOTA::setPhase(uint8_t newPhase) {
@@ -116,6 +122,11 @@ void GitHubOTA::update(bool controller, bool display, OtaSender *controllerLink)
         updateExecuted = true;
     }
 
+#ifdef GAGGIMATE_S3ZERO_HEADLESS
+    if (display && update_required(_latest_version, _version)) {
+        ESP_LOGW(TAG, "Display OTA is unavailable on the 4 MB S3 Zero single-slot layout; update firmware over USB.");
+    }
+#else
     if (display && update_required(_latest_version, _version)) {
         ESP_LOGI(TAG, "Update is required, running firmware update.");
         setPhase(PHASE_DISPLAY_FW);
@@ -128,6 +139,7 @@ void GitHubOTA::update(bool controller, bool display, OtaSender *controllerLink)
         ESP_LOGI(TAG, "Update successful. Restarting...\n");
         updateExecuted = true;
     }
+#endif
     setPhase(PHASE_FINISHED);
 
     if (updateExecuted) {

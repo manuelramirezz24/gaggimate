@@ -23,7 +23,7 @@ struct AmoledHwConfig {
     int8_t sd_miso;
     int8_t sd_sclk;
     int8_t pcf8563_int;
-    int8_t rotation_175;
+    int8_t rotation;
     bool mirror_touch;
 };
 
@@ -50,7 +50,7 @@ constexpr AmoledHwConfig LILYGO_T_DISPLAY_S3_DS_HW_CONFIG{
     .sd_miso = 40,
     .sd_sclk = 41,
     .pcf8563_int = 9,
-    .rotation_175 = 2,
+    .rotation = 2,
     .mirror_touch = false,
 };
 
@@ -77,7 +77,7 @@ constexpr AmoledHwConfig WAVESHARE_S3_AMOLED_HW_CONFIG{
     .sd_miso = 3,
     .sd_sclk = 2,
     .pcf8563_int = -1,
-    .rotation_175 = 0,
+    .rotation = 0,
     .mirror_touch = true,
 };
 
@@ -104,7 +104,37 @@ constexpr AmoledHwConfig WAVESHARE_S3_TOUCH_AMOLED_1_43_HW_CONFIG{
     .sd_miso = 40,
     .sd_sclk = 41,
     .pcf8563_int = -1,
-    .rotation_175 = 0,
+    .rotation = 0,
+    .mirror_touch = false,
+};
+
+
+// Waveshare ESP32-S3-Touch-AMOLED-1.64 V1.1.
+// V1.1 uses LCD_CS=GPIO46; do not use the V1 GPIO9 pin map.
+constexpr AmoledHwConfig WAVESHARE_S3_TOUCH_AMOLED_1_64_V1_1_HW_CONFIG{
+    .lcd_sdio0 = 11,
+    .lcd_sdio1 = 12,
+    .lcd_sdio2 = 13,
+    .lcd_sdio3 = 14,
+    .lcd_sclk = 10,
+    .lcd_cs = 46,
+    .lcd_rst = 21,
+    .lcd_width = 280,
+    .lcd_height = 456,
+    .lcd_gram_offset_x = 20,
+    .lcd_gram_offset_y = 0,
+    .lcd_en = -1,
+    .i2c_sda = 47,
+    .i2c_scl = 48,
+    .tp_int = -1,
+    .tp_rst = -1,
+    .battery_voltage_adc_data = -1,
+    .sd_cs = 38,
+    .sd_mosi = 39,
+    .sd_miso = 40,
+    .sd_sclk = 41,
+    .pcf8563_int = -1,
+    .rotation = 0,
     .mirror_touch = false,
 };
 

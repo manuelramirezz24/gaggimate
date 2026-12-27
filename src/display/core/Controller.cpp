@@ -20,7 +20,9 @@
 #include <display/plugins/CleaningSchedulePlugin.h>
 #include <display/plugins/LedControlPlugin.h>
 #include <display/plugins/SetupWizardPlugin.h>
+#if !defined(GAGGIMATE_S3ZERO_HEADLESS) && !defined(GAGGIMATE_WAVESHARE_164_V1_1)
 #include <display/plugins/ShotHistoryPlugin.h>
+#endif
 #include <display/plugins/SmartDosePlugin.h>
 #include <display/plugins/SmartGrindPlugin.h>
 #include <display/plugins/WebUIPlugin.h>
@@ -113,7 +115,9 @@ void Controller::setup() {
     pluginManager->registerPlugin(new WifiStaWatchdogPlugin());
     pluginManager->registerPlugin(new ImprovPlugin());
 #endif
+#if !defined(GAGGIMATE_S3ZERO_HEADLESS) && !defined(GAGGIMATE_WAVESHARE_164_V1_1)
     pluginManager->registerPlugin(&ShotHistory);
+#endif
 #ifndef GAGGIMATE_SIM
     pluginManager->registerPlugin(&BLEScales);
 #endif
@@ -200,6 +204,17 @@ void Controller::setupPanel() {
     driver->init();
 #elif defined(GAGGIMATE_SIM)
     driver = SdlDriver::getInstance(); // desktop SDL panel
+    driver->init();
+#elif defined(GAGGIMATE_WAVESHARE_164_V1_1)
+    // This board shares its FT3168 I2C touch address with another Waveshare
+    // AMOLED model, so select the V1 pin map explicitly instead of autodetecting.
+    driver = AmoledDisplayDriver::getInstance();
+    if (!AmoledDisplayDriver::getInstance()->selectVariant(AmoledDisplayDriver::VARIANT_WAVESHARE_164_V1_1)) {
+        Serial.println("Unable to select Waveshare AMOLED 1.64 V1.1 driver");
+        delay(1000);
+        ESP.restart();
+    }
+    gaugeSetpointsInside = true;
     driver->init();
 #else
     // The panel can't change after flashing, so cache the detection result in NVS

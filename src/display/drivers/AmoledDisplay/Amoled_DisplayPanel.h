@@ -26,6 +26,7 @@
 enum Amoled_Display_Panel_Type {
     DISPLAY_UNKNOWN,
     DISPLAY_1_43_INCHES,
+    DISPLAY_1_64_INCHES,
     DISPLAY_1_75_INCHES,
 };
 
@@ -76,9 +77,10 @@ class Amoled_DisplayPanel : public Display {
 
     void wakeup();
 
-    uint16_t width() override { return hwConfig.lcd_width; };
+    // The V1.1 build uses a native portrait layout at the panel's true resolution.
+    uint16_t width() override { return hwConfig.lcd_width; }
 
-    uint16_t height() override { return hwConfig.lcd_height; };
+    uint16_t height() override { return hwConfig.lcd_height; }
 
     uint8_t getPoint(int16_t *x_array, int16_t *y_array, uint8_t get_point = 1);
 

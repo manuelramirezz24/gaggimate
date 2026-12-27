@@ -5,6 +5,8 @@
 
 class AmoledDisplayDriver : public Driver {
   public:
+    static constexpr int VARIANT_WAVESHARE_164_V1_1 = 3;
+
     bool isCompatible() override;
     // Detected hw variant index for NVS caching; selectVariant restores it without probing
     int getVariant() const { return variant; }
@@ -13,7 +15,13 @@ class AmoledDisplayDriver : public Driver {
     void setBrightness(int brightness) override { panel->setBrightness(brightness); };
     bool supportsSDCard() override;
     bool installSDCard() override;
-    bool supportsUART() override { return true; }
+    bool supportsUART() override {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+        return false; // This build connects to the controller over Bluetooth LE.
+#else
+        return true;
+#endif
+    }
     UartConf getUARTConf() override { return {UART_TX_PIN, UART_RX_PIN}; }
 
     static AmoledDisplayDriver *getInstance() {
