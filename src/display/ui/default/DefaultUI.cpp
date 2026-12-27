@@ -742,7 +742,7 @@ void DefaultUI::buildPortraitUI() {
                                          &lv_font_montserrat_14, muted);
     portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP --°C", 16, 284, 145, 24,
                                              &lv_font_montserrat_14, lv_color_hex(0xF3F7FA));
-    portraitTempDownButton = portraitButton(portraitMainPanel, "−", 174, 276, 42, 42, card,
+    portraitTempDownButton = portraitButton(portraitMainPanel, "-", 174, 276, 42, 42, card,
                                              portraitTempLowerEvent, this, 20);
     portraitTempUpButton = portraitButton(portraitMainPanel, "+", 222, 276, 42, 42, card,
                                            portraitTempRaiseEvent, this, 20);
@@ -791,7 +791,7 @@ void DefaultUI::renderPortraitUI() {
     const bool connected = controller->getClientController()->isConnected();
     const bool wifi = WiFi.status() == WL_CONNECTED;
     String status = connected ? "BLE CONNECTED" : "WAITING FOR BLE";
-    status += wifi ? "  •  Wi-Fi" : "";
+    status += wifi ? "  |  Wi-Fi" : "";
     lv_label_set_text(portraitStatusLabel, status.c_str());
     lv_label_set_text_fmt(portraitTempLabel, "%.0f°C", controller->getCurrentTemp());
     lv_label_set_text_fmt(portraitPressureLabel, "%.1f bar", controller->getCurrentPressure());
