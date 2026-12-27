@@ -98,6 +98,9 @@ class DefaultUI {
     static void portraitProfileBackEvent(lv_event_t *e);
     static void portraitTempLowerEvent(lv_event_t *e);
     static void portraitTempRaiseEvent(lv_event_t *e);
+    static void portraitTargetLowerEvent(lv_event_t *e);
+    static void portraitTargetRaiseEvent(lv_event_t *e);
+    static void portraitTareEvent(lv_event_t *e);
     static void portraitNavBrewEvent(lv_event_t *e);
     static void portraitNavModesEvent(lv_event_t *e);
     static void portraitNavProfilesEvent(lv_event_t *e);
@@ -115,6 +118,8 @@ class DefaultUI {
     lv_obj_t *portraitMainPanel = nullptr;
     lv_obj_t *portraitTempDownButton = nullptr;
     lv_obj_t *portraitTempUpButton = nullptr;
+    lv_obj_t *portraitTargetDownButton = nullptr;
+    lv_obj_t *portraitTargetUpButton = nullptr;
     lv_obj_t *portraitStatusLabel = nullptr;
     lv_obj_t *portraitScaleStatusLabel = nullptr;
     lv_obj_t *portraitTempLabel = nullptr;
