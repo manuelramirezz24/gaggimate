@@ -66,6 +66,42 @@ static void formatDuration(unsigned long ms, char *buf, size_t len) {
 }
 
 static float clampPercentage(float pct) { return pct < 0.0f ? 0.0f : (pct > 100.0f ? 100.0f : pct); }
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+static lv_obj_t *portraitLabel(lv_obj_t *parent, const char *text, lv_coord_t x, lv_coord_t y,
+                               lv_coord_t width, lv_coord_t height, const lv_font_t *font,
+                               lv_color_t color, lv_text_align_t align = LV_TEXT_ALIGN_LEFT) {
+    lv_obj_t *label = lv_label_create(parent);
+    lv_label_set_text(label, text);
+    lv_obj_set_pos(label, x, y);
+    lv_obj_set_size(label, width, height);
+    lv_obj_set_style_text_font(label, font, LV_PART_MAIN);
+    lv_obj_set_style_text_color(label, color, LV_PART_MAIN);
+    lv_obj_set_style_text_align(label, align, LV_PART_MAIN);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    return label;
+}
+
+static lv_obj_t *portraitButton(lv_obj_t *parent, const char *text, lv_coord_t x, lv_coord_t y,
+                                lv_coord_t width, lv_coord_t height, lv_color_t background,
+                                lv_event_cb_t callback, void *userData, uint8_t fontSize = 16) {
+    lv_obj_t *button = lv_btn_create(parent);
+    lv_obj_set_pos(button, x, y);
+    lv_obj_set_size(button, width, height);
+    lv_obj_set_style_radius(button, 14, LV_PART_MAIN);
+    lv_obj_set_style_border_width(button, 0, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(button, background, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(button, lv_color_hex(0x087F8C), LV_PART_MAIN | LV_STATE_PRESSED);
+    lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, userData);
+    lv_obj_t *label = lv_label_create(button);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_font(label, fontSize >= 20 ? &lv_font_montserrat_20 : &lv_font_montserrat_16, LV_PART_MAIN);
+    lv_obj_set_style_text_color(label, lv_color_hex(0xF3F7FA), LV_PART_MAIN);
+    lv_obj_center(label);
+    return button;
+}
+#endif
+
 
 // Shot chart styling, after the community concept UI: thin lines, endpoint dot, no grid or fill.
 // Theme color slots (Pressure, Progress, Temperature, Warning) so the chart matches the rest of the UI.
@@ -338,6 +374,16 @@ static bool pointerPressed() {
 }
 
 void DefaultUI::loop() {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    const unsigned long now = ::millis();
+    if (rerender || now - lastRender > (controller->isActive() ? RERENDER_INTERVAL_ACTIVE : RERENDER_INTERVAL_IDLE)) {
+        rerender = false;
+        lastRender = now;
+        renderPortraitUI();
+    }
+    lv_task_handler();
+    return;
+#else
     const unsigned long now = ::millis();
     const unsigned long diff = now - lastRender;
 
@@ -426,6 +472,7 @@ void DefaultUI::loop() {
         }
     }
     lv_task_handler();
+#endif
 }
 
 void DefaultUI::loopProfiles() {
@@ -517,10 +564,20 @@ void DefaultUI::onWelcomeContinue() {
 }
 
 void DefaultUI::changeScreen(ScreensEnum screen) {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    currentScreen = targetScreen = screen;
+    if (screen == SCREEN_ID_NEW_PROFILE_SCREEN)
+        portraitProfilePicker = true;
+    else if (screen == SCREEN_ID_BREW_SCREEN || screen == SCREEN_ID_STATUS_SCREEN || screen == SCREEN_ID_STANDBY_SCREEN)
+        portraitProfilePicker = false;
+    rerender = true;
+    return;
+#else
     targetScreen = welcomeActive ? SCREEN_ID_WELCOME_SCREEN : screen;
     brewScreenState = BrewScreenState::Brew;
     rerender = true;
     // Reset some submenus
+#endif
 }
 
 void DefaultUI::changeBrewScreenMode(BrewScreenState state) {
@@ -529,6 +586,12 @@ void DefaultUI::changeBrewScreenMode(BrewScreenState state) {
 }
 
 void DefaultUI::onProfileSwitch() {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    currentProfileIdx = 0;
+    portraitProfilePicker = true;
+    rerender = true;
+    return;
+#endif
     currentProfileIdx = 0;
     profileDetailsVisible = false;
     changeScreen(SCREEN_ID_NEW_PROFILE_SCREEN);
@@ -569,6 +632,9 @@ void DefaultUI::onProfileSelect() {
         return;
     }
     profileDirty = false;
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    portraitProfilePicker = false;
+#endif
     changeScreen(SCREEN_ID_BREW_SCREEN);
 }
 
@@ -578,6 +644,14 @@ void DefaultUI::onVolumetricDelete() {
 }
 
 void DefaultUI::setupPanel() {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    buildPortraitUI();
+    lv_scr_load(portraitScreen);
+    lv_task_handler();
+    delay(100);
+    setBrightness(controller->getSettings().getMainBrightness());
+    return;
+#else
     ui_init();
     gaugeSetpointsInside = controller->areGaugeSetpointsInside();
     applyGaugeSetpointStyle(gaugeSetpointsInside);
@@ -604,7 +678,204 @@ void DefaultUI::setupPanel() {
     // Set initial brightness based on settings
     const ::Settings &settings = controller->getSettings();
     setBrightness(settings.getMainBrightness());
+#endif
 }
+
+
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+void DefaultUI::buildPortraitUI() {
+    const lv_color_t background = lv_color_hex(0x070B10);
+    const lv_color_t card = lv_color_hex(0x111B25);
+    const lv_color_t muted = lv_color_hex(0x93A6B5);
+    const lv_color_t accent = lv_color_hex(0x12C6D3);
+    portraitScreen = lv_obj_create(nullptr);
+    lv_obj_clear_flag(portraitScreen, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(portraitScreen, background, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(portraitScreen, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(portraitScreen, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(portraitScreen, 0, LV_PART_MAIN);
+
+    portraitLabel(portraitScreen, "GAGGIMATE", 16, 10, 142, 25, &lv_font_montserrat_20,
+                  lv_color_hex(0xF3F7FA));
+    portraitStatusLabel = portraitLabel(portraitScreen, "CONNECTING", 142, 15, 122, 20,
+                                        &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_RIGHT);
+
+    lv_obj_t *temperatureCard = lv_obj_create(portraitScreen);
+    lv_obj_set_pos(temperatureCard, 12, 46);
+    lv_obj_set_size(temperatureCard, 256, 96);
+    lv_obj_clear_flag(temperatureCard, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(temperatureCard, card, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(temperatureCard, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(temperatureCard, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(temperatureCard, 18, LV_PART_MAIN);
+    portraitLabel(temperatureCard, "BOILER", 14, 10, 90, 20, &lv_font_montserrat_14, muted);
+    portraitTempLabel = portraitLabel(temperatureCard, "--°C", 14, 33, 130, 48,
+                                      &lv_font_montserrat_24, lv_color_hex(0xF3F7FA));
+    portraitLabel(temperatureCard, "PRESSURE", 154, 10, 90, 20, &lv_font_montserrat_14, muted);
+    portraitPressureLabel = portraitLabel(temperatureCard, "--.- bar", 154, 38, 92, 34,
+                                          &lv_font_montserrat_18, accent);
+
+    lv_obj_t *profileCard = lv_obj_create(portraitScreen);
+    lv_obj_set_pos(profileCard, 12, 154);
+    lv_obj_set_size(profileCard, 256, 92);
+    lv_obj_clear_flag(profileCard, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(profileCard, card, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(profileCard, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(profileCard, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(profileCard, 18, LV_PART_MAIN);
+    portraitLabel(profileCard, "SELECTED PROFILE", 14, 10, 220, 18, &lv_font_montserrat_14, muted);
+    portraitProfileNameLabel = portraitLabel(profileCard, "Loading profile...", 14, 32, 228, 30,
+                                               &lv_font_montserrat_20, lv_color_hex(0xF3F7FA));
+    portraitProfileDetailsLabel = portraitLabel(profileCard, "", 14, 66, 228, 18,
+                                                  &lv_font_montserrat_14, accent);
+
+    portraitWeightLabel = portraitLabel(portraitScreen, "", 16, 255, 140, 20,
+                                         &lv_font_montserrat_14, muted);
+    portraitTargetTempLabel = portraitLabel(portraitScreen, "TARGET TEMP --°C", 16, 284, 145, 24,
+                                             &lv_font_montserrat_14, lv_color_hex(0xF3F7FA));
+    portraitButton(portraitScreen, "−", 174, 276, 42, 42, card, portraitTempLowerEvent, this, 20);
+    portraitButton(portraitScreen, "+", 222, 276, 42, 42, card, portraitTempRaiseEvent, this, 20);
+
+    lv_obj_t *actionButton = portraitButton(portraitScreen, "START BREW", 12, 334, 256, 70,
+                                             accent, portraitStartStopEvent, this, 20);
+    portraitActionButtonLabel = lv_obj_get_child(actionButton, 0);
+    lv_obj_set_style_text_color(portraitActionButtonLabel, lv_color_hex(0x041216), LV_PART_MAIN);
+    portraitButton(portraitScreen, "PROFILES", 12, 414, 256, 34, card, portraitProfileOpenEvent, this, 16);
+
+    portraitPickerPanel = lv_obj_create(portraitScreen);
+    lv_obj_set_pos(portraitPickerPanel, 12, 154);
+    lv_obj_set_size(portraitPickerPanel, 256, 292);
+    lv_obj_clear_flag(portraitPickerPanel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(portraitPickerPanel, card, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(portraitPickerPanel, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(portraitPickerPanel, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(portraitPickerPanel, 18, LV_PART_MAIN);
+    portraitLabel(portraitPickerPanel, "CHOOSE PROFILE", 14, 12, 228, 20,
+                  &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_CENTER);
+    portraitPickerNameLabel = portraitLabel(portraitPickerPanel, "Loading...", 14, 60, 228, 54,
+                                             &lv_font_montserrat_20, lv_color_hex(0xF3F7FA),
+                                             LV_TEXT_ALIGN_CENTER);
+    portraitPickerDetailsLabel = portraitLabel(portraitPickerPanel, "", 14, 120, 228, 28,
+                                                &lv_font_montserrat_14, accent, LV_TEXT_ALIGN_CENTER);
+    portraitButton(portraitPickerPanel, "PREV", 14, 170, 104, 42, background,
+                   portraitProfilePreviousEvent, this, 16);
+    portraitButton(portraitPickerPanel, "NEXT", 138, 170, 104, 42, background,
+                   portraitProfileNextEvent, this, 16);
+    portraitButton(portraitPickerPanel, "USE PROFILE", 14, 224, 228, 34, accent,
+                   portraitProfileSelectEvent, this, 16);
+    portraitButton(portraitPickerPanel, "BACK", 14, 266, 228, 24, background,
+                   portraitProfileBackEvent, this, 14);
+    lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+
+    portraitReady = true;
+    renderPortraitUI();
+}
+
+void DefaultUI::renderPortraitUI() {
+    if (!portraitReady || portraitScreen == nullptr)
+        return;
+
+    const bool active = controller->isBrewActive();
+    const bool connected = controller->getClientController()->isConnected();
+    const bool wifi = WiFi.status() == WL_CONNECTED;
+    String status = connected ? "BLE CONNECTED" : "WAITING FOR BLE";
+    status += wifi ? "  •  Wi-Fi" : "";
+    lv_label_set_text(portraitStatusLabel, status.c_str());
+    lv_label_set_text_fmt(portraitTempLabel, "%.0f°C", controller->getCurrentTemp());
+    lv_label_set_text_fmt(portraitPressureLabel, "%.1f bar", controller->getCurrentPressure());
+    lv_label_set_text_fmt(portraitTargetTempLabel, "TARGET TEMP  %.0f°C", controller->getTargetTemp());
+
+    const Profile &selected = profileManager->getSelectedProfile();
+    lv_label_set_text(portraitProfileNameLabel, selected.label.c_str());
+    lv_label_set_text_fmt(portraitProfileDetailsLabel, "%.0f°C  •  %lu s  •  %.0f g",
+                          selected.temperature,
+                          static_cast<unsigned long>(selected.getTotalDuration()),
+                          selected.getTotalVolume());
+    lv_label_set_text_fmt(portraitWeightLabel, "SCALE  %.1f g", activeWeight);
+    if (active) {
+        lv_label_set_text(portraitActionButtonLabel, "STOP BREW");
+    } else {
+        lv_label_set_text(portraitActionButtonLabel, "START BREW");
+    }
+
+    if (portraitProfilePicker) {
+        lv_obj_add_flag(portraitScreen->children[0], LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_clear_flag(portraitScreen->children[0], LV_OBJ_FLAG_HIDDEN);
+    }
+
+    if (portraitProfilePicker) {
+        lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+        String name = "No favorite profiles";
+        String details = "Add favorites in the web UI";
+        {
+            std::lock_guard<std::mutex> guard(profilesMutex);
+            if (!favoritedProfiles.empty() && currentProfileIdx >= 0 &&
+                currentProfileIdx < static_cast<int>(favoritedProfiles.size())) {
+                const Profile &preview = favoritedProfiles[currentProfileIdx];
+                name = preview.label;
+                char detailBuf[80];
+                snprintf(detailBuf, sizeof(detailBuf), "%.0f°C  •  %lu s  •  %.0f g",
+                         preview.temperature,
+                         static_cast<unsigned long>(preview.getTotalDuration()),
+                         preview.getTotalVolume());
+                details = detailBuf;
+            }
+        }
+        lv_label_set_text(portraitPickerNameLabel, name.c_str());
+        lv_label_set_text(portraitPickerDetailsLabel, details.c_str());
+    } else {
+        lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    if (active) {
+        lv_obj_add_flag(portraitTargetTempLabel, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_clear_flag(portraitTargetTempLabel, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void DefaultUI::portraitStartStopEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    if (self->controller->isBrewActive()) {
+        self->controller->deactivate();
+        self->controller->clear();
+    } else {
+        self->controller->activate();
+    }
+    self->rerender = true;
+}
+void DefaultUI::portraitProfileOpenEvent(lv_event_t *e) {
+    static_cast<DefaultUI *>(lv_event_get_user_data(e))->onProfileSwitch();
+}
+void DefaultUI::portraitProfilePreviousEvent(lv_event_t *e) {
+    static_cast<DefaultUI *>(lv_event_get_user_data(e))->onPreviousProfile();
+}
+void DefaultUI::portraitProfileNextEvent(lv_event_t *e) {
+    static_cast<DefaultUI *>(lv_event_get_user_data(e))->onNextProfile();
+}
+void DefaultUI::portraitProfileSelectEvent(lv_event_t *e) {
+    static_cast<DefaultUI *>(lv_event_get_user_data(e))->onProfileSelect();
+}
+void DefaultUI::portraitProfileBackEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitProfilePicker = false;
+    self->rerender = true;
+}
+void DefaultUI::portraitTempLowerEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->markProfileDirty();
+    self->controller->lowerTemp();
+    self->rerender = true;
+}
+void DefaultUI::portraitTempRaiseEvent(lv_event_t *e) {
+    auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->markProfileDirty();
+    self->controller->raiseTemp();
+    self->rerender = true;
+}
+#endif
 
 void DefaultUI::setupState() {
     eez::flow::setGlobalVariable(FLOW_GLOBAL_VARIABLE_SET_DOSE_STATE, IntegerValue(0));
