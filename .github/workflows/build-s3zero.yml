@@ -50,7 +50,7 @@ jobs:
       - name: Create a single USB flash image
         run: |
           pip install esptool==4.8.1
-          esptool.py --chip esp32s3 merge_bin \
+          python -m esptool --chip esp32s3 merge_bin \
             -o .pio/build/display-headless-s3zero/gaggimate-s3zero-headless-merged.bin \
             --flash_mode qio --flash_size 4MB \
             0x0 .pio/build/display-headless-s3zero/bootloader.bin \
@@ -58,11 +58,20 @@ jobs:
             0x10000 .pio/build/display-headless-s3zero/firmware.bin \
             0x350000 .pio/build/display-headless-s3zero/littlefs.bin
 
+      - name: Verify firmware outputs
+        run: |
+          test -s .pio/build/display-headless-s3zero/firmware.bin
+          test -s .pio/build/display-headless-s3zero/partitions.bin
+          test -s .pio/build/display-headless-s3zero/bootloader.bin
+          test -s .pio/build/display-headless-s3zero/littlefs.bin
+          test -s .pio/build/display-headless-s3zero/gaggimate-s3zero-headless-merged.bin
+
       - name: Publish firmware artifacts
         uses: actions/upload-artifact@v7
         with:
           name: gaggimate-s3zero-headless
           if-no-files-found: error
+          include-hidden-files: true
           path: |
             .pio/build/display-headless-s3zero/firmware.bin
             .pio/build/display-headless-s3zero/partitions.bin
