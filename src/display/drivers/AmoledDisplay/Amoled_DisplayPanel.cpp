@@ -3,6 +3,7 @@
 #include "pin_config.h"
 #include <algorithm>
 #include <esp_adc_cal.h>
+#include <esp32-hal-psram.h>
 
 Amoled_DisplayPanel::Amoled_DisplayPanel(const AmoledHwConfig &hw_config)
     : hwConfig(hw_config), displayBus(nullptr), display(nullptr), _touchDrv(nullptr), _wakeupMethod(WAKEUP_FROM_NONE),
@@ -12,6 +13,10 @@ Amoled_DisplayPanel::Amoled_DisplayPanel(const AmoledHwConfig &hw_config)
 
 Amoled_DisplayPanel::~Amoled_DisplayPanel() {
     uninstallSD();
+#ifdef GAGGIMATE_WAVESHARE_164_V1
+    free(scaledBuffer);
+    scaledBuffer = nullptr;
+#endif
 
     if (_touchDrv) {
         delete _touchDrv;
@@ -160,6 +165,20 @@ uint8_t Amoled_DisplayPanel::getPoint(int16_t *x_array, int16_t *y_array, uint8_
         int16_t rawX = x_array[i] + hwConfig.lcd_gram_offset_x;
         int16_t rawY = y_array[i] + hwConfig.lcd_gram_offset_y;
 
+#ifdef GAGGIMATE_WAVESHARE_164_V1
+        // Rotate the native 280x456 touch coordinates to landscape, then map
+        // the visible centered 280x280 square back to GaggiMate's 480x480 UI.
+        const int16_t displayX = rawY;
+        const int16_t displayY = hwConfig.lcd_width - rawX;
+        constexpr int16_t UI_OFFSET_X = 88;
+        constexpr int16_t PANEL_SIDE = 280;
+        if (displayX < UI_OFFSET_X || displayX >= UI_OFFSET_X + PANEL_SIDE || displayY < 0 ||
+            displayY >= PANEL_SIDE) {
+            return 0;
+        }
+        x_array[i] = ((displayX - UI_OFFSET_X) * 480) / PANEL_SIDE;
+        y_array[i] = (displayY * 480) / PANEL_SIDE;
+#else
         switch (_rotation) {
         case 1: // 90°
             x_array[i] = rawY;
@@ -178,6 +197,7 @@ uint8_t Amoled_DisplayPanel::getPoint(int16_t *x_array, int16_t *y_array, uint8_
             y_array[i] = rawY;
             break;
         }
+#endif
     }
 
     return points;
@@ -209,9 +229,30 @@ uint16_t Amoled_DisplayPanel::getBattVoltage(void) {
 }
 
 void Amoled_DisplayPanel::pushColors(uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t *data) {
-    if (displayBus && display) {
-        display->draw16bitRGBBitmap(x, y, data, width, height);
+    if (!displayBus || !display || data == nullptr) {
+        return;
     }
+#ifdef GAGGIMATE_WAVESHARE_164_V1
+    // LVGL is configured for a full 480x480 frame. Downsample that frame to
+    // 280x280 and center it on the 456x280 landscape panel.
+    constexpr uint16_t UI_SIDE = 480;
+    constexpr uint16_t PANEL_SIDE = 280;
+    constexpr uint16_t DEST_X = 88;
+    if (scaledBuffer == nullptr) {
+        return;
+    }
+    for (uint16_t destY = 0; destY < PANEL_SIDE; ++destY) {
+        const uint16_t srcY = (static_cast<uint32_t>(destY) * UI_SIDE) / PANEL_SIDE;
+        for (uint16_t destX = 0; destX < PANEL_SIDE; ++destX) {
+            const uint16_t srcX = (static_cast<uint32_t>(destX) * UI_SIDE) / PANEL_SIDE;
+            scaledBuffer[static_cast<size_t>(destY) * PANEL_SIDE + destX] =
+                data[static_cast<size_t>(srcY) * UI_SIDE + srcX];
+        }
+    }
+    display->draw16bitRGBBitmap(DEST_X, 0, scaledBuffer, PANEL_SIDE, PANEL_SIDE);
+#else
+    display->draw16bitRGBBitmap(x, y, data, width, height);
+#endif
 }
 
 void Amoled_DisplayPanel::setRotation(uint8_t rotation) {
@@ -250,7 +291,8 @@ bool Amoled_DisplayPanel::initTouch() {
         ESP_LOGI("Amoled_DisplayPanel", "Successfully initialized %s!\n", _touchDrv->getModelName());
 
         touchType = TOUCH_FT3168;
-        panelType = DISPLAY_1_43_INCHES;
+        panelType = (hwConfig.lcd_width == 280 && hwConfig.lcd_height == 456) ? DISPLAY_1_64_INCHES
+                                                                               : DISPLAY_1_43_INCHES;
         return true;
     }
     delete tmp2;
@@ -282,8 +324,18 @@ bool Amoled_DisplayPanel::initDisplay(Amoled_Display_Panel_Color_Order colorOrde
     }
 
     switch (panelType) {
+    case DISPLAY_1_64_INCHES:
+        setRotation(hwConfig.rotation);
+#ifdef GAGGIMATE_WAVESHARE_164_V1
+        scaledBuffer = static_cast<uint16_t *>(ps_malloc(280U * 280U * sizeof(uint16_t)));
+        if (scaledBuffer == nullptr) {
+            ESP_LOGE("Amoled_DisplayPanel", "Unable to allocate 1.64-inch display scaling buffer");
+            return false;
+        }
+#endif
+        break;
     case DISPLAY_1_75_INCHES:
-        setRotation(hwConfig.rotation_175);
+        setRotation(hwConfig.rotation);
         break;
     case DISPLAY_1_43_INCHES:
     case DISPLAY_UNKNOWN:
