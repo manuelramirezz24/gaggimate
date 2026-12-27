@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: s3zero-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-s3zero:
     runs-on: ubuntu-latest
