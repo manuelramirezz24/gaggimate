@@ -20,7 +20,7 @@
 #include <display/plugins/CleaningSchedulePlugin.h>
 #include <display/plugins/LedControlPlugin.h>
 #include <display/plugins/SetupWizardPlugin.h>
-#ifndef GAGGIMATE_S3ZERO_HEADLESS
+#if !defined(GAGGIMATE_S3ZERO_HEADLESS) && !defined(GAGGIMATE_WAVESHARE_164_V1)
 #include <display/plugins/ShotHistoryPlugin.h>
 #endif
 #include <display/plugins/SmartDosePlugin.h>
@@ -115,7 +115,7 @@ void Controller::setup() {
     pluginManager->registerPlugin(new WifiStaWatchdogPlugin());
     pluginManager->registerPlugin(new ImprovPlugin());
 #endif
-#ifndef GAGGIMATE_S3ZERO_HEADLESS
+#if !defined(GAGGIMATE_S3ZERO_HEADLESS) && !defined(GAGGIMATE_WAVESHARE_164_V1)
     pluginManager->registerPlugin(&ShotHistory);
 #endif
 #ifndef GAGGIMATE_SIM
