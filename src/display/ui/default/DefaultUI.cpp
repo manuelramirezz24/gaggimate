@@ -615,6 +615,7 @@ void DefaultUI::changeScreen(ScreensEnum screen) {
     currentScreen = targetScreen = screen;
     portraitMenuOpen = false;
     portraitModesOpen = false;
+    portraitWifiOpen = false;
     portraitProfilePicker = screen == SCREEN_ID_NEW_PROFILE_SCREEN;
     rerender = true;
     return;
@@ -806,24 +807,27 @@ void DefaultUI::buildPortraitUI() {
     portraitActionButton = portraitButton(portraitMainPanel, LV_SYMBOL_PLAY "  PLAY", 14, 252, 252, 48,
                                           accent, nullptr, this, 20);
     portraitActionButtonLabel = lv_obj_get_child(portraitActionButton, 0);
+    portraitActionHintLabel = portraitLabel(portraitMainPanel, "HOLD TO FLUSH  •  RELEASE TO STOP",
+                                              12, 302, 256, 18, &lv_font_montserrat_14,
+                                              lv_color_hex(0x838A92), LV_TEXT_ALIGN_CENTER);
     lv_obj_add_event_cb(portraitActionButton, portraitActionPressedEvent, LV_EVENT_PRESSED, this);
     lv_obj_add_event_cb(portraitActionButton, portraitActionLongPressedEvent, LV_EVENT_LONG_PRESSED, this);
     lv_obj_add_event_cb(portraitActionButton, portraitActionReleasedEvent, LV_EVENT_RELEASED, this);
 
-    portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP  --°C", 14, 306, 150, 24,
+    portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP  --°C", 14, 326, 150, 24,
                                              &lv_font_montserrat_14, white);
-    portraitTempDownButton = portraitButton(portraitMainPanel, "−", 174, 298, 42, 40, panel,
+    portraitTempDownButton = portraitButton(portraitMainPanel, "−", 174, 318, 42, 40, panel,
                                              portraitTempLowerEvent, this, 20);
-    portraitTempUpButton = portraitButton(portraitMainPanel, "+", 222, 298, 42, 40, panel,
+    portraitTempUpButton = portraitButton(portraitMainPanel, "+", 222, 318, 42, 40, panel,
                                            portraitTempRaiseEvent, this, 20);
 
-    portraitTargetVolumeLabel = portraitLabel(portraitMainPanel, "BREW TARGET", 14, 356, 136, 22,
+    portraitTargetVolumeLabel = portraitLabel(portraitMainPanel, "BREW TARGET", 14, 376, 136, 22,
                                                &lv_font_montserrat_14, muted);
-    portraitTargetDownButton = portraitButton(portraitMainPanel, "−", 150, 348, 42, 40, panel,
+    portraitTargetDownButton = portraitButton(portraitMainPanel, "−", 150, 368, 42, 40, panel,
                                                portraitTargetLowerEvent, this, 20);
-    portraitTargetUpButton = portraitButton(portraitMainPanel, "+", 198, 348, 42, 40, panel,
+    portraitTargetUpButton = portraitButton(portraitMainPanel, "+", 198, 368, 42, 40, panel,
                                              portraitTargetRaiseEvent, this, 20);
-    portraitTareButton = portraitButton(portraitMainPanel, "TARE SCALE", 14, 404, 252, 40, panel,
+    portraitTareButton = portraitButton(portraitMainPanel, "TARE SCALE", 14, 424, 252, 40, panel,
                                         portraitTareEvent, this, 16);
 
     portraitPickerPanel = lv_obj_create(portraitScreen);
@@ -1000,13 +1004,14 @@ void DefaultUI::renderPortraitUI() {
     lv_obj_set_pos(portraitProfileNameLabel, 12, contentY + 24);
     lv_obj_set_pos(portraitProfileDetailsLabel, 12, contentY + 48);
     lv_obj_set_pos(portraitActionButton, 14, contentY + 74);
-    lv_obj_set_pos(portraitTargetTempLabel, 14, contentY + 128);
-    lv_obj_set_pos(portraitTempDownButton, 174, contentY + 120);
-    lv_obj_set_pos(portraitTempUpButton, 222, contentY + 120);
-    lv_obj_set_pos(portraitTargetVolumeLabel, 14, contentY + 176);
-    lv_obj_set_pos(portraitTargetDownButton, 150, contentY + 168);
-    lv_obj_set_pos(portraitTargetUpButton, 198, contentY + 168);
-    lv_obj_set_pos(portraitTareButton, 14, contentY + 224);
+    lv_obj_set_pos(portraitActionHintLabel, 12, contentY + 123);
+    lv_obj_set_pos(portraitTargetTempLabel, 14, contentY + 148);
+    lv_obj_set_pos(portraitTempDownButton, 174, contentY + 140);
+    lv_obj_set_pos(portraitTempUpButton, 222, contentY + 140);
+    lv_obj_set_pos(portraitTargetVolumeLabel, 14, contentY + 198);
+    lv_obj_set_pos(portraitTargetDownButton, 150, contentY + 190);
+    lv_obj_set_pos(portraitTargetUpButton, 198, contentY + 190);
+    lv_obj_set_pos(portraitTareButton, 14, contentY + 246);
 
     if (showShotChart) {
         lv_obj_clear_flag(portraitShotChart, LV_OBJ_FLAG_HIDDEN);
@@ -1037,6 +1042,7 @@ void DefaultUI::renderPortraitUI() {
         lv_obj_clear_flag(portraitTargetDownButton, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(portraitTargetUpButton, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(portraitTareButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitActionHintLabel, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(portraitTargetTempLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(portraitTempDownButton, LV_OBJ_FLAG_HIDDEN);
@@ -1044,6 +1050,7 @@ void DefaultUI::renderPortraitUI() {
         lv_obj_add_flag(portraitTargetDownButton, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(portraitTargetUpButton, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(portraitTareButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitActionHintLabel, LV_OBJ_FLAG_HIDDEN);
     }
 
     if (portraitProfilePicker) {
@@ -1075,20 +1082,19 @@ void DefaultUI::renderPortraitUI() {
         const wifi_mode_t wifiMode = WiFi.getMode();
         apActive = wifiMode == WIFI_MODE_AP || wifiMode == WIFI_MODE_APSTA;
         wifiConnected = WiFi.status() == WL_CONNECTED;
-        updateAccessQrCode(portraitWifiQr);
         if (apActive) {
-            lv_label_set_text(portraitWifiInfoLabel, "Scan to join GaggiMate setup Wi-Fi, then open http://4.4.4.1");
+            lv_label_set_text(portraitWifiInfoLabel, "Scan to join GaggiMate Wi-Fi.\nThen open http://4.4.4.1/");
             lv_label_set_text(portraitWifiNetworkLabel, "NETWORK: GaggiMate");
             const String password = "PASSWORD: " + controller->getSettings().getWifiApPassword();
             lv_label_set_text(portraitWifiPasswordLabel, password.c_str());
         } else if (wifiConnected) {
-            lv_label_set_text(portraitWifiInfoLabel, "Scan to open the GaggiMate web interface on your network.");
+            lv_label_set_text(portraitWifiInfoLabel, "Scan to open the GaggiMate web interface.\nUse the address below.");
             const String network = "CONNECTED: " + controller->getSettings().getWifiSsid();
             lv_label_set_text(portraitWifiNetworkLabel, network.c_str());
             const String address = "WEB: http://" + WiFi.localIP().toString() + "/";
             lv_label_set_text(portraitWifiPasswordLabel, address.c_str());
         } else {
-            lv_label_set_text(portraitWifiInfoLabel, "Wi-Fi is not active. Restart the display to start setup access.");
+            lv_label_set_text(portraitWifiInfoLabel, "No Wi-Fi access point is active.\nRestart the display to start setup.");
             lv_label_set_text(portraitWifiNetworkLabel, "NETWORK: disconnected");
             lv_label_set_text(portraitWifiPasswordLabel, "");
         }
