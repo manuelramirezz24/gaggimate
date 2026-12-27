@@ -138,6 +138,7 @@ class DefaultUI {
     lv_obj_t *portraitProfileDetailsLabel = nullptr;
     lv_obj_t *portraitWeightLabel = nullptr;
     lv_obj_t *portraitActionButtonLabel = nullptr;
+    lv_obj_t *portraitActionHintLabel = nullptr;
     lv_obj_t *portraitShotChart = nullptr;
     lv_obj_t *portraitPickerPanel = nullptr;
     lv_obj_t *portraitPickerNameLabel = nullptr;
