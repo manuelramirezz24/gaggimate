@@ -1686,10 +1686,16 @@ void DefaultUI::resetShotChart(float targetTemperature, float targetWeight) {
 }
 
 void DefaultUI::updateShotChart() {
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    // The portrait target owns a native chart instead of the generated EEZ chart.
+    if (shotChart == nullptr)
+        return;
+#else
     if (objects.shot_chart == nullptr)
         return;
     if (objects.shot_chart != shotChart)
         setupShotChart();
+#endif
 
     std::lock_guard<std::recursive_mutex> guard(controller->getProcessLock());
     Process *process = controller->getProcess();
