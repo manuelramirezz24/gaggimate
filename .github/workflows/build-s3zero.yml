@@ -48,23 +48,50 @@ jobs:
         run: pio run -t buildfs -e display-headless-s3zero
 
       - name: Create a single USB flash image
+        shell: bash
         run: |
+          set -euo pipefail
+          BUILD_DIR=".pio/build/display-headless-s3zero"
+
+          echo "Generated files in the S3 Zero build directory:"
+          find "$BUILD_DIR" -maxdepth 5 -type f -printf '%p (%s bytes)\\n' | sort
+
+          BOOTLOADER="$(find .pio -type f -name bootloader.bin -print -quit)"
+          PARTITIONS="$(find .pio -type f -name partitions.bin -print -quit)"
+          FIRMWARE="$BUILD_DIR/firmware.bin"
+          LITTLEFS="$BUILD_DIR/littlefs.bin"
+
+          test -n "$BOOTLOADER" && test -s "$BOOTLOADER"
+          test -n "$PARTITIONS" && test -s "$PARTITIONS"
+          test -s "$FIRMWARE"
+          test -s "$LITTLEFS"
+
+          if [ "$BOOTLOADER" != "$BUILD_DIR/bootloader.bin" ]; then
+            cp "$BOOTLOADER" "$BUILD_DIR/bootloader.bin"
+          fi
+          if [ "$PARTITIONS" != "$BUILD_DIR/partitions.bin" ]; then
+            cp "$PARTITIONS" "$BUILD_DIR/partitions.bin"
+          fi
+
           pip install esptool==4.8.1
           python -m esptool --chip esp32s3 merge_bin \
-            -o .pio/build/display-headless-s3zero/gaggimate-s3zero-headless-merged.bin \
+            --output "$BUILD_DIR/gaggimate-s3zero-headless-merged.bin" \
             --flash_mode qio --flash_size 4MB \
-            0x0 .pio/build/display-headless-s3zero/bootloader.bin \
-            0x8000 .pio/build/display-headless-s3zero/partitions.bin \
-            0x10000 .pio/build/display-headless-s3zero/firmware.bin \
-            0x350000 .pio/build/display-headless-s3zero/littlefs.bin
+            0x0 "$BUILD_DIR/bootloader.bin" \
+            0x8000 "$BUILD_DIR/partitions.bin" \
+            0x10000 "$FIRMWARE" \
+            0x350000 "$LITTLEFS"
 
       - name: Verify firmware outputs
         run: |
-          test -s .pio/build/display-headless-s3zero/firmware.bin
-          test -s .pio/build/display-headless-s3zero/partitions.bin
-          test -s .pio/build/display-headless-s3zero/bootloader.bin
-          test -s .pio/build/display-headless-s3zero/littlefs.bin
-          test -s .pio/build/display-headless-s3zero/gaggimate-s3zero-headless-merged.bin
+          set -e
+          BUILD_DIR=".pio/build/display-headless-s3zero"
+          test -s "$BUILD_DIR/firmware.bin"
+          test -s "$BUILD_DIR/partitions.bin"
+          test -s "$BUILD_DIR/bootloader.bin"
+          test -s "$BUILD_DIR/littlefs.bin"
+          test -s "$BUILD_DIR/gaggimate-s3zero-headless-merged.bin"
+          ls -lh "$BUILD_DIR"/*.bin
 
       - name: Publish firmware artifacts
         uses: actions/upload-artifact@v7
