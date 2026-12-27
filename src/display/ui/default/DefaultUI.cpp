@@ -15,6 +15,9 @@
 #include <cmath>
 #include <display/main.h>
 #include <display/plugins/SmartDosePlugin.h>
+#ifndef GAGGIMATE_SIM
+#include <display/plugins/BLEScalePlugin.h>
+#endif
 #include <display/ui/utils/effects.h>
 #include <esp32-hal-psram.h>
 #include <utility>
@@ -710,12 +713,14 @@ void DefaultUI::buildPortraitUI() {
 
     portraitLabel(portraitMainPanel, "GAGGIMATE", 16, 10, 142, 25, &lv_font_montserrat_20,
                   lv_color_hex(0xF3F7FA));
-    portraitStatusLabel = portraitLabel(portraitMainPanel, "CONNECTING", 142, 15, 122, 20,
+    portraitStatusLabel = portraitLabel(portraitMainPanel, "MACHINE LINK", 142, 15, 122, 20,
                                         &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_RIGHT);
+    portraitScaleStatusLabel = portraitLabel(portraitMainPanel, "BLUETOOTH SCALE NOT CONNECTED",
+                                             16, 37, 248, 18, &lv_font_montserrat_14, muted);
 
     lv_obj_t *temperatureCard = lv_obj_create(portraitMainPanel);
-    lv_obj_set_pos(temperatureCard, 12, 46);
-    lv_obj_set_size(temperatureCard, 256, 96);
+    lv_obj_set_pos(temperatureCard, 12, 60);
+    lv_obj_set_size(temperatureCard, 256, 92);
     lv_obj_clear_flag(temperatureCard, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(temperatureCard, card, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(temperatureCard, LV_OPA_COVER, LV_PART_MAIN);
@@ -729,8 +734,8 @@ void DefaultUI::buildPortraitUI() {
                                           &lv_font_montserrat_18, accent);
 
     lv_obj_t *profileCard = lv_obj_create(portraitMainPanel);
-    lv_obj_set_pos(profileCard, 12, 154);
-    lv_obj_set_size(profileCard, 256, 92);
+    lv_obj_set_pos(profileCard, 12, 162);
+    lv_obj_set_size(profileCard, 256, 88);
     lv_obj_clear_flag(profileCard, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(profileCard, card, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(profileCard, LV_OPA_COVER, LV_PART_MAIN);
@@ -742,20 +747,20 @@ void DefaultUI::buildPortraitUI() {
     portraitProfileDetailsLabel = portraitLabel(profileCard, "", 14, 66, 228, 18,
                                                   &lv_font_montserrat_14, accent);
 
-    portraitWeightLabel = portraitLabel(portraitMainPanel, "SCALE  0.0 g", 16, 255, 140, 20,
-                                         &lv_font_montserrat_14, muted);
-    portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP --°C", 16, 284, 145, 24,
+    portraitWeightLabel = portraitLabel(portraitMainPanel, "WEIGHT  0.0 g", 16, 278, 248, 22,
+                                         &lv_font_montserrat_18, lv_color_hex(0xF3F7FA));
+    portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP --°C", 16, 310, 145, 24,
                                              &lv_font_montserrat_14, lv_color_hex(0xF3F7FA));
-    portraitTempDownButton = portraitButton(portraitMainPanel, "-", 174, 276, 42, 42, card,
+    portraitTempDownButton = portraitButton(portraitMainPanel, "-", 174, 302, 42, 42, card,
                                              portraitTempLowerEvent, this, 20);
-    portraitTempUpButton = portraitButton(portraitMainPanel, "+", 222, 276, 42, 42, card,
+    portraitTempUpButton = portraitButton(portraitMainPanel, "+", 222, 302, 42, 42, card,
                                            portraitTempRaiseEvent, this, 20);
 
-    lv_obj_t *actionButton = portraitButton(portraitMainPanel, "START BREW", 12, 334, 256, 70,
+    lv_obj_t *actionButton = portraitButton(portraitMainPanel, "START BREW", 12, 354, 256, 56,
                                              accent, portraitStartStopEvent, this, 20);
     portraitActionButtonLabel = lv_obj_get_child(actionButton, 0);
     lv_obj_set_style_text_color(portraitActionButtonLabel, lv_color_hex(0x041216), LV_PART_MAIN);
-    portraitButton(portraitMainPanel, "PROFILES", 12, 414, 256, 34, card,
+    portraitButton(portraitMainPanel, "PROFILES", 12, 418, 256, 30, card,
                    portraitProfileOpenEvent, this, 16);
 
     portraitPickerPanel = lv_obj_create(portraitScreen);
@@ -794,9 +799,19 @@ void DefaultUI::renderPortraitUI() {
     const bool active = controller->isBrewActive();
     const bool connected = controller->getClientController()->isConnected();
     const bool wifi = WiFi.status() == WL_CONNECTED;
-    String status = connected ? "BLE CONNECTED" : "WAITING FOR BLE";
-    status += wifi ? "  |  Wi-Fi" : "";
+    String status = connected ? "MACHINE LINK OK" : "WAITING FOR MACHINE";
+    status += wifi ? "  |  WIFI" : "";
     lv_label_set_text(portraitStatusLabel, status.c_str());
+#ifndef GAGGIMATE_SIM
+    const bool scaleConnected = BLEScales.isConnected();
+    const std::string scaleName = scaleConnected ? BLEScales.getName() : std::string();
+    String scaleStatus = scaleConnected ? "SCALE: " + String(scaleName.c_str()) + " CONNECTED"
+                                        : "BLUETOOTH SCALE NOT CONNECTED";
+    lv_label_set_text(portraitScaleStatusLabel, scaleStatus.c_str());
+    lv_obj_set_style_text_color(portraitScaleStatusLabel,
+                                scaleConnected ? lv_color_hex(0x54D68B) : lv_color_hex(0x93A6B5),
+                                LV_PART_MAIN);
+#endif
     lv_label_set_text_fmt(portraitTempLabel, "%.0f°C", controller->getCurrentTemp());
     lv_label_set_text_fmt(portraitPressureLabel, "%.1f bar", controller->getCurrentPressure());
     lv_label_set_text_fmt(portraitTargetTempLabel, "TARGET TEMP  %.0f°C", controller->getTargetTemp());
@@ -806,7 +821,7 @@ void DefaultUI::renderPortraitUI() {
     lv_label_set_text_fmt(portraitProfileDetailsLabel, "%.0f°C  |  %lu s  |  %.0f g",
                           selected.temperature, static_cast<unsigned long>(selected.getTotalDuration()),
                           selected.getTotalVolume());
-    lv_label_set_text_fmt(portraitWeightLabel, "SCALE  %.1f g", activeWeight);
+    lv_label_set_text_fmt(portraitWeightLabel, "WEIGHT  %.1f g", activeWeight);
     lv_label_set_text(portraitActionButtonLabel, active ? "STOP BREW" : "START BREW");
 
     if (portraitProfilePicker) {
