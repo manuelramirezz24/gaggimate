@@ -22,10 +22,18 @@ static bool detectI2CDevice(uint8_t address, const char *deviceName = nullptr) {
 }
 
 // Variant indices are persisted in NVS (GM-140) — only append, never reorder
-static constexpr AmoledHwConfig VARIANTS[] = {LILYGO_T_DISPLAY_S3_DS_HW_CONFIG, WAVESHARE_S3_TOUCH_AMOLED_1_43_HW_CONFIG,
-                                              WAVESHARE_S3_AMOLED_HW_CONFIG};
-static constexpr const char *VARIANT_NAMES[] = {"LilyGo T-Display", "Waveshare 1.43\" AMOLED Display",
-                                                "Waveshare AMOLED Display"};
+static constexpr AmoledHwConfig VARIANTS[] = {
+    LILYGO_T_DISPLAY_S3_DS_HW_CONFIG,
+    WAVESHARE_S3_TOUCH_AMOLED_1_43_HW_CONFIG,
+    WAVESHARE_S3_AMOLED_HW_CONFIG,
+    WAVESHARE_S3_TOUCH_AMOLED_1_64_V1_HW_CONFIG,
+};
+static constexpr const char *VARIANT_NAMES[] = {
+    "LilyGo T-Display",
+    "Waveshare 1.43\" AMOLED Display",
+    "Waveshare AMOLED Display",
+    "Waveshare 1.64\" AMOLED V1",
+};
 static constexpr int VARIANT_COUNT = sizeof(VARIANTS) / sizeof(VARIANTS[0]);
 
 bool AmoledDisplayDriver::isCompatible() {
@@ -50,7 +58,7 @@ bool AmoledDisplayDriver::selectVariant(int variant) {
 
 void AmoledDisplayDriver::init() {
     panel = new Amoled_DisplayPanel(hwConfig);
-    ESP_LOGI("AmoledDisplayDriver", "Initializing LilyGo T-Display...");
+    ESP_LOGI("AmoledDisplayDriver", "Initializing AMOLED display variant %d...", variant);
 
     if (!panel->begin()) {
         for (uint8_t i = 0; i < 20; i++) {
