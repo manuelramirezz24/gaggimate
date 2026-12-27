@@ -47,6 +47,17 @@ jobs:
       - name: Build LittleFS image
         run: pio run -t buildfs -e display-headless-s3zero
 
+      - name: Create a single USB flash image
+        run: |
+          pip install esptool==4.8.1
+          esptool.py --chip esp32s3 merge_bin \
+            -o .pio/build/display-headless-s3zero/gaggimate-s3zero-headless-merged.bin \
+            --flash_mode qio --flash_size 4MB \
+            0x0 .pio/build/display-headless-s3zero/bootloader.bin \
+            0x8000 .pio/build/display-headless-s3zero/partitions.bin \
+            0x10000 .pio/build/display-headless-s3zero/firmware.bin \
+            0x350000 .pio/build/display-headless-s3zero/littlefs.bin
+
       - name: Publish firmware artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -57,3 +68,4 @@ jobs:
             .pio/build/display-headless-s3zero/partitions.bin
             .pio/build/display-headless-s3zero/bootloader.bin
             .pio/build/display-headless-s3zero/littlefs.bin
+            .pio/build/display-headless-s3zero/gaggimate-s3zero-headless-merged.bin
