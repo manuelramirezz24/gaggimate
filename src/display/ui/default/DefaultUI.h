@@ -112,8 +112,11 @@ class DefaultUI {
     static void portraitMenuBackEvent(lv_event_t *e);
     static void portraitMenuInfoEvent(lv_event_t *e);
     static void portraitMenuStandbyEvent(lv_event_t *e);
-    static void portraitFlushPressedEvent(lv_event_t *e);
-    static void portraitFlushReleasedEvent(lv_event_t *e);
+    static void portraitMenuWifiEvent(lv_event_t *e);
+    static void portraitWifiBackEvent(lv_event_t *e);
+    static void portraitActionPressedEvent(lv_event_t *e);
+    static void portraitActionLongPressedEvent(lv_event_t *e);
+    static void portraitActionReleasedEvent(lv_event_t *e);
     lv_obj_t *portraitScreen = nullptr;
     lv_obj_t *portraitMainPanel = nullptr;
     lv_obj_t *portraitTempDownButton = nullptr;
@@ -122,11 +125,9 @@ class DefaultUI {
     lv_obj_t *portraitTargetUpButton = nullptr;
     lv_obj_t *portraitTargetVolumeLabel = nullptr;
     lv_obj_t *portraitActionButton = nullptr;
-    lv_obj_t *portraitFlushButton = nullptr;
     lv_obj_t *portraitStatusLabel = nullptr;
     lv_obj_t *portraitScaleStatusLabel = nullptr;
     lv_obj_t *portraitTempLabel = nullptr;
-    lv_obj_t *portraitPressureLabel = nullptr;
     lv_obj_t *portraitFlowLabel = nullptr;
     lv_obj_t *portraitPhaseLabel = nullptr;
     lv_obj_t *portraitTimerLabel = nullptr;
@@ -143,10 +144,18 @@ class DefaultUI {
     lv_obj_t *portraitMenuPanel = nullptr;
     lv_obj_t *portraitMenuTitleLabel = nullptr;
     lv_obj_t *portraitMenuInfoLabel = nullptr;
+    lv_obj_t *portraitWifiPanel = nullptr;
+    lv_obj_t *portraitWifiQr = nullptr;
+    lv_obj_t *portraitWifiInfoLabel = nullptr;
+    lv_obj_t *portraitWifiNetworkLabel = nullptr;
+    lv_obj_t *portraitWifiPasswordLabel = nullptr;
     bool portraitReady = false;
     bool portraitProfilePicker = false;
     bool portraitMenuOpen = false;
     bool portraitModesOpen = false;
+    bool portraitWifiOpen = false;
+    bool portraitActionLongPressConsumed = false;
+    bool portraitActionFlushActive = false;
 #endif
 
     void handleScreenChange();
