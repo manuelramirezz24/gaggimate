@@ -231,6 +231,10 @@ DefaultUI::DefaultUI(Controller *controller, Driver *driver, PluginManager *plug
 void DefaultUI::init() {
     profileManager = controller->getProfileManager();
 #ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    setupState();
+    if (shotHistory == nullptr)
+        shotHistory = static_cast<ShotSample *>(ps_malloc(SHOT_HISTORY_POINTS * sizeof(ShotSample)));
+    resetShotChart(controller->getTargetTemp(), 0.0f);
     portraitReady = true;
     rerender = true;
 #endif
@@ -383,10 +387,27 @@ static bool pointerPressed() {
 void DefaultUI::loop() {
 #ifdef GAGGIMATE_WAVESHARE_164_V1_1
     const unsigned long now = ::millis();
+    if (touchFlushHeld) {
+        if (!controller->isActive()) {
+            touchFlushHeld = false;
+        } else if (!pointerPressed()) {
+            touchFlushHeld = false;
+            controller->onFlushRelease();
+        }
+    }
     if (portraitReady &&
         (rerender || now - lastRender > (controller->isActive() ? RERENDER_INTERVAL_ACTIVE : RERENDER_INTERVAL_IDLE))) {
         rerender = false;
         lastRender = now;
+        if (controller->isErrorState())
+            changeScreen(SCREEN_ID_STANDBY_SCREEN);
+        updateState();
+        updateSystemStatus();
+        updateWarnings();
+        updateProfileInfo();
+        updateBoiler();
+        updateBrewProcess();
+        updateShotChart();
         renderPortraitUI();
     }
     lv_task_handler();
@@ -574,10 +595,9 @@ void DefaultUI::onWelcomeContinue() {
 void DefaultUI::changeScreen(ScreensEnum screen) {
 #ifdef GAGGIMATE_WAVESHARE_164_V1_1
     currentScreen = targetScreen = screen;
-    if (screen == SCREEN_ID_NEW_PROFILE_SCREEN)
-        portraitProfilePicker = true;
-    else if (screen == SCREEN_ID_BREW_SCREEN || screen == SCREEN_ID_STATUS_SCREEN || screen == SCREEN_ID_STANDBY_SCREEN)
-        portraitProfilePicker = false;
+    portraitMenuOpen = false;
+    portraitModesOpen = false;
+    portraitProfilePicker = screen == SCREEN_ID_NEW_PROFILE_SCREEN;
     rerender = true;
     return;
 #else
