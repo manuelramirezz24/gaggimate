@@ -205,6 +205,17 @@ void Controller::setupPanel() {
 #elif defined(GAGGIMATE_SIM)
     driver = SdlDriver::getInstance(); // desktop SDL panel
     driver->init();
+#elif defined(GAGGIMATE_WAVESHARE_164_V1)
+    // This board shares its FT3168 I2C touch address with another Waveshare
+    // AMOLED model, so select the V1 pin map explicitly instead of autodetecting.
+    driver = AmoledDisplayDriver::getInstance();
+    if (!AmoledDisplayDriver::getInstance()->selectVariant(AmoledDisplayDriver::VARIANT_WAVESHARE_164_V1)) {
+        Serial.println("Unable to select Waveshare AMOLED 1.64 V1 driver");
+        delay(1000);
+        ESP.restart();
+    }
+    gaugeSetpointsInside = true;
+    driver->init();
 #else
     // The panel can't change after flashing, so cache the detection result in NVS
     // and skip the multi-second probing chain on subsequent boots (GM-140).
