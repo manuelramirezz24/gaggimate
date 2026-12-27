@@ -717,10 +717,13 @@ void DefaultUI::buildPortraitUI() {
     portraitStatusLabel = portraitLabel(portraitMainPanel, "MACHINE LINK", 142, 15, 122, 20,
                                         &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_RIGHT);
     portraitScaleStatusLabel = portraitLabel(portraitMainPanel, "BLUETOOTH SCALE NOT CONNECTED",
-                                             16, 37, 248, 18, &lv_font_montserrat_14, muted);
+                                             16, 37, 142, 22, &lv_font_montserrat_14, muted);
+    portraitWeightLabel = portraitLabel(portraitMainPanel, "--.- g", 154, 33, 110, 28,
+                                         &lv_font_montserrat_20, lv_color_hex(0xF3F7FA),
+                                         LV_TEXT_ALIGN_RIGHT);
 
     lv_obj_t *temperatureCard = lv_obj_create(portraitMainPanel);
-    lv_obj_set_pos(temperatureCard, 12, 60);
+    lv_obj_set_pos(temperatureCard, 12, 66);
     lv_obj_set_size(temperatureCard, 256, 92);
     lv_obj_clear_flag(temperatureCard, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(temperatureCard, card, LV_PART_MAIN);
@@ -748,8 +751,6 @@ void DefaultUI::buildPortraitUI() {
     portraitProfileDetailsLabel = portraitLabel(profileCard, "", 14, 66, 228, 18,
                                                   &lv_font_montserrat_14, accent);
 
-    portraitWeightLabel = portraitLabel(portraitMainPanel, "WEIGHT  0.0 g", 16, 278, 248, 22,
-                                         &lv_font_montserrat_18, lv_color_hex(0xF3F7FA));
     portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP --°C", 16, 310, 145, 24,
                                              &lv_font_montserrat_14, lv_color_hex(0xF3F7FA));
     portraitTempDownButton = portraitButton(portraitMainPanel, "-", 174, 302, 42, 42, card,
@@ -806,12 +807,16 @@ void DefaultUI::renderPortraitUI() {
 #ifndef GAGGIMATE_SIM
     const bool scaleConnected = BLEScales.isConnected();
     const std::string scaleName = scaleConnected ? BLEScales.getName() : std::string();
-    String scaleStatus = scaleConnected ? "SCALE: " + String(scaleName.c_str()) + " CONNECTED"
-                                        : "BLUETOOTH SCALE NOT CONNECTED";
+    String scaleStatus = scaleConnected
+                             ? (scaleName.empty() ? "SCALE CONNECTED" : String(scaleName.c_str()))
+                             : "SCALE NOT CONNECTED";
     lv_label_set_text(portraitScaleStatusLabel, scaleStatus.c_str());
     lv_obj_set_style_text_color(portraitScaleStatusLabel,
                                 scaleConnected ? lv_color_hex(0x54D68B) : lv_color_hex(0x93A6B5),
                                 LV_PART_MAIN);
+    lv_label_set_text_fmt(portraitWeightLabel, "%.1f g", scaleConnected ? activeWeight : 0.0);
+    if (!scaleConnected)
+        lv_label_set_text(portraitWeightLabel, "--.- g");
 #endif
     lv_label_set_text_fmt(portraitTempLabel, "%.0f°C", controller->getCurrentTemp());
     lv_label_set_text_fmt(portraitPressureLabel, "%.1f bar", controller->getCurrentPressure());
@@ -822,7 +827,6 @@ void DefaultUI::renderPortraitUI() {
     lv_label_set_text_fmt(portraitProfileDetailsLabel, "%.0f°C  |  %lu s  |  %.0f g",
                           selected.temperature, static_cast<unsigned long>(selected.getTotalDuration()),
                           selected.getTotalVolume());
-    lv_label_set_text_fmt(portraitWeightLabel, "WEIGHT  %.1f g", activeWeight);
     lv_label_set_text(portraitActionButtonLabel, active ? "STOP BREW" : "START BREW");
 
     if (portraitProfilePicker) {
