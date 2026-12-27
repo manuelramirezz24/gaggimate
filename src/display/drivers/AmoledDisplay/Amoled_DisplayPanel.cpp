@@ -159,9 +159,7 @@ uint8_t Amoled_DisplayPanel::getPoint(int16_t *x_array, int16_t *y_array, uint8_
 
     for (uint8_t i = 0; i < points; i++) {
 #ifdef GAGGIMATE_WAVESHARE_164_V1_1
-        // The V1.1 touch controller reports native portrait-panel coordinates.
-        x_array[i] = x_array[i];
-        y_array[i] = y_array[i];
+        // The V1.1 touch controller already reports native portrait-panel coordinates.
 #else
         int16_t rawX = x_array[i] + hwConfig.lcd_gram_offset_x;
         int16_t rawY = y_array[i] + hwConfig.lcd_gram_offset_y;
