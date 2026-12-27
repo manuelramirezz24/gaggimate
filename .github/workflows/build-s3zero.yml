@@ -1,0 +1,55 @@
+name: Build S3 Zero headless firmware
+
+on:
+  push:
+    branches:
+      - s3-zero-headless
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-s3zero:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build embedded web interface
+        run: ./scripts/build_webui.sh
+
+      - name: Compile S3 Zero firmware
+        run: pio run -e display-headless-s3zero
+
+      - name: Build LittleFS image
+        run: pio run -t buildfs -e display-headless-s3zero
+
+      - name: Publish firmware artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: gaggimate-s3zero-headless
+          if-no-files-found: error
+          path: |
+            .pio/build/display-headless-s3zero/firmware.bin
+            .pio/build/display-headless-s3zero/partitions.bin
+            .pio/build/display-headless-s3zero/bootloader.bin
+            .pio/build/display-headless-s3zero/littlefs.bin
