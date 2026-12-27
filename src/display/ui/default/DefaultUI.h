@@ -125,6 +125,7 @@ class DefaultUI {
     lv_obj_t *portraitTargetUpButton = nullptr;
     lv_obj_t *portraitTargetVolumeLabel = nullptr;
     lv_obj_t *portraitActionButton = nullptr;
+    lv_obj_t *portraitTareButton = nullptr;
     lv_obj_t *portraitStatusLabel = nullptr;
     lv_obj_t *portraitScaleStatusLabel = nullptr;
     lv_obj_t *portraitTempLabel = nullptr;
