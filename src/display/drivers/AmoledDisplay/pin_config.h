@@ -109,15 +109,15 @@ constexpr AmoledHwConfig WAVESHARE_S3_TOUCH_AMOLED_1_43_HW_CONFIG{
 };
 
 
-// Waveshare ESP32-S3-Touch-AMOLED-1.64 V1.
-// V1 uses LCD_CS=GPIO9; V1.1 moves LCD_CS to GPIO46.
-constexpr AmoledHwConfig WAVESHARE_S3_TOUCH_AMOLED_1_64_V1_HW_CONFIG{
+// Waveshare ESP32-S3-Touch-AMOLED-1.64 V1.1.
+// V1.1 uses LCD_CS=GPIO46; do not use the V1 GPIO9 pin map.
+constexpr AmoledHwConfig WAVESHARE_S3_TOUCH_AMOLED_1_64_V1_1_HW_CONFIG{
     .lcd_sdio0 = 11,
     .lcd_sdio1 = 12,
     .lcd_sdio2 = 13,
     .lcd_sdio3 = 14,
     .lcd_sclk = 10,
-    .lcd_cs = 9,
+    .lcd_cs = 46,
     .lcd_rst = 21,
     .lcd_width = 280,
     .lcd_height = 456,
@@ -134,7 +134,7 @@ constexpr AmoledHwConfig WAVESHARE_S3_TOUCH_AMOLED_1_64_V1_HW_CONFIG{
     .sd_miso = 40,
     .sd_sclk = 41,
     .pcf8563_int = -1,
-    .rotation = 1,
+    .rotation = 0,
     .mirror_touch = false,
 };
 
