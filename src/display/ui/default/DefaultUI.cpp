@@ -688,6 +688,7 @@ void DefaultUI::buildPortraitUI() {
     const lv_color_t card = lv_color_hex(0x111B25);
     const lv_color_t muted = lv_color_hex(0x93A6B5);
     const lv_color_t accent = lv_color_hex(0x12C6D3);
+
     portraitScreen = lv_obj_create(nullptr);
     lv_obj_clear_flag(portraitScreen, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(portraitScreen, background, LV_PART_MAIN);
@@ -695,12 +696,20 @@ void DefaultUI::buildPortraitUI() {
     lv_obj_set_style_border_width(portraitScreen, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(portraitScreen, 0, LV_PART_MAIN);
 
-    portraitLabel(portraitScreen, "GAGGIMATE", 16, 10, 142, 25, &lv_font_montserrat_20,
+    portraitMainPanel = lv_obj_create(portraitScreen);
+    lv_obj_set_pos(portraitMainPanel, 0, 0);
+    lv_obj_set_size(portraitMainPanel, 280, 456);
+    lv_obj_clear_flag(portraitMainPanel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_opa(portraitMainPanel, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_border_width(portraitMainPanel, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(portraitMainPanel, 0, LV_PART_MAIN);
+
+    portraitLabel(portraitMainPanel, "GAGGIMATE", 16, 10, 142, 25, &lv_font_montserrat_20,
                   lv_color_hex(0xF3F7FA));
-    portraitStatusLabel = portraitLabel(portraitScreen, "CONNECTING", 142, 15, 122, 20,
+    portraitStatusLabel = portraitLabel(portraitMainPanel, "CONNECTING", 142, 15, 122, 20,
                                         &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_RIGHT);
 
-    lv_obj_t *temperatureCard = lv_obj_create(portraitScreen);
+    lv_obj_t *temperatureCard = lv_obj_create(portraitMainPanel);
     lv_obj_set_pos(temperatureCard, 12, 46);
     lv_obj_set_size(temperatureCard, 256, 96);
     lv_obj_clear_flag(temperatureCard, LV_OBJ_FLAG_SCROLLABLE);
@@ -715,7 +724,7 @@ void DefaultUI::buildPortraitUI() {
     portraitPressureLabel = portraitLabel(temperatureCard, "--.- bar", 154, 38, 92, 34,
                                           &lv_font_montserrat_18, accent);
 
-    lv_obj_t *profileCard = lv_obj_create(portraitScreen);
+    lv_obj_t *profileCard = lv_obj_create(portraitMainPanel);
     lv_obj_set_pos(profileCard, 12, 154);
     lv_obj_set_size(profileCard, 256, 92);
     lv_obj_clear_flag(profileCard, LV_OBJ_FLAG_SCROLLABLE);
@@ -729,41 +738,44 @@ void DefaultUI::buildPortraitUI() {
     portraitProfileDetailsLabel = portraitLabel(profileCard, "", 14, 66, 228, 18,
                                                   &lv_font_montserrat_14, accent);
 
-    portraitWeightLabel = portraitLabel(portraitScreen, "", 16, 255, 140, 20,
+    portraitWeightLabel = portraitLabel(portraitMainPanel, "SCALE  0.0 g", 16, 255, 140, 20,
                                          &lv_font_montserrat_14, muted);
-    portraitTargetTempLabel = portraitLabel(portraitScreen, "TARGET TEMP --°C", 16, 284, 145, 24,
+    portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP --°C", 16, 284, 145, 24,
                                              &lv_font_montserrat_14, lv_color_hex(0xF3F7FA));
-    portraitButton(portraitScreen, "−", 174, 276, 42, 42, card, portraitTempLowerEvent, this, 20);
-    portraitButton(portraitScreen, "+", 222, 276, 42, 42, card, portraitTempRaiseEvent, this, 20);
+    portraitTempDownButton = portraitButton(portraitMainPanel, "−", 174, 276, 42, 42, card,
+                                             portraitTempLowerEvent, this, 20);
+    portraitTempUpButton = portraitButton(portraitMainPanel, "+", 222, 276, 42, 42, card,
+                                           portraitTempRaiseEvent, this, 20);
 
-    lv_obj_t *actionButton = portraitButton(portraitScreen, "START BREW", 12, 334, 256, 70,
+    lv_obj_t *actionButton = portraitButton(portraitMainPanel, "START BREW", 12, 334, 256, 70,
                                              accent, portraitStartStopEvent, this, 20);
     portraitActionButtonLabel = lv_obj_get_child(actionButton, 0);
     lv_obj_set_style_text_color(portraitActionButtonLabel, lv_color_hex(0x041216), LV_PART_MAIN);
-    portraitButton(portraitScreen, "PROFILES", 12, 414, 256, 34, card, portraitProfileOpenEvent, this, 16);
+    portraitButton(portraitMainPanel, "PROFILES", 12, 414, 256, 34, card,
+                   portraitProfileOpenEvent, this, 16);
 
     portraitPickerPanel = lv_obj_create(portraitScreen);
-    lv_obj_set_pos(portraitPickerPanel, 12, 154);
-    lv_obj_set_size(portraitPickerPanel, 256, 292);
+    lv_obj_set_pos(portraitPickerPanel, 12, 46);
+    lv_obj_set_size(portraitPickerPanel, 256, 402);
     lv_obj_clear_flag(portraitPickerPanel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(portraitPickerPanel, card, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(portraitPickerPanel, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_border_width(portraitPickerPanel, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(portraitPickerPanel, 18, LV_PART_MAIN);
-    portraitLabel(portraitPickerPanel, "CHOOSE PROFILE", 14, 12, 228, 20,
+    portraitLabel(portraitPickerPanel, "CHOOSE PROFILE", 14, 18, 228, 20,
                   &lv_font_montserrat_14, muted, LV_TEXT_ALIGN_CENTER);
-    portraitPickerNameLabel = portraitLabel(portraitPickerPanel, "Loading...", 14, 60, 228, 54,
+    portraitPickerNameLabel = portraitLabel(portraitPickerPanel, "Loading...", 14, 82, 228, 58,
                                              &lv_font_montserrat_20, lv_color_hex(0xF3F7FA),
                                              LV_TEXT_ALIGN_CENTER);
-    portraitPickerDetailsLabel = portraitLabel(portraitPickerPanel, "", 14, 120, 228, 28,
+    portraitPickerDetailsLabel = portraitLabel(portraitPickerPanel, "", 14, 145, 228, 28,
                                                 &lv_font_montserrat_14, accent, LV_TEXT_ALIGN_CENTER);
-    portraitButton(portraitPickerPanel, "PREV", 14, 170, 104, 42, background,
+    portraitButton(portraitPickerPanel, "PREV", 14, 210, 104, 42, background,
                    portraitProfilePreviousEvent, this, 16);
-    portraitButton(portraitPickerPanel, "NEXT", 138, 170, 104, 42, background,
+    portraitButton(portraitPickerPanel, "NEXT", 138, 210, 104, 42, background,
                    portraitProfileNextEvent, this, 16);
-    portraitButton(portraitPickerPanel, "USE PROFILE", 14, 224, 228, 34, accent,
+    portraitButton(portraitPickerPanel, "USE PROFILE", 14, 278, 228, 44, accent,
                    portraitProfileSelectEvent, this, 16);
-    portraitButton(portraitPickerPanel, "BACK", 14, 266, 228, 24, background,
+    portraitButton(portraitPickerPanel, "BACK", 14, 344, 228, 36, background,
                    portraitProfileBackEvent, this, 14);
     lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
 
@@ -787,25 +799,14 @@ void DefaultUI::renderPortraitUI() {
 
     const Profile &selected = profileManager->getSelectedProfile();
     lv_label_set_text(portraitProfileNameLabel, selected.label.c_str());
-    lv_label_set_text_fmt(portraitProfileDetailsLabel, "%.0f°C  •  %lu s  •  %.0f g",
-                          selected.temperature,
-                          static_cast<unsigned long>(selected.getTotalDuration()),
+    lv_label_set_text_fmt(portraitProfileDetailsLabel, "%.0f°C  |  %lu s  |  %.0f g",
+                          selected.temperature, static_cast<unsigned long>(selected.getTotalDuration()),
                           selected.getTotalVolume());
     lv_label_set_text_fmt(portraitWeightLabel, "SCALE  %.1f g", activeWeight);
-    if (active) {
-        lv_label_set_text(portraitActionButtonLabel, "STOP BREW");
-    } else {
-        lv_label_set_text(portraitActionButtonLabel, "START BREW");
-    }
+    lv_label_set_text(portraitActionButtonLabel, active ? "STOP BREW" : "START BREW");
 
     if (portraitProfilePicker) {
-        lv_obj_add_flag(portraitScreen->children[0], LV_OBJ_FLAG_HIDDEN);
-    } else {
-        lv_obj_clear_flag(portraitScreen->children[0], LV_OBJ_FLAG_HIDDEN);
-    }
-
-    if (portraitProfilePicker) {
-        lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitMainPanel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
         String name = "No favorite profiles";
         String details = "Add favorites in the web UI";
@@ -816,23 +817,26 @@ void DefaultUI::renderPortraitUI() {
                 const Profile &preview = favoritedProfiles[currentProfileIdx];
                 name = preview.label;
                 char detailBuf[80];
-                snprintf(detailBuf, sizeof(detailBuf), "%.0f°C  •  %lu s  •  %.0f g",
-                         preview.temperature,
-                         static_cast<unsigned long>(preview.getTotalDuration()),
-                         preview.getTotalVolume());
+                snprintf(detailBuf, sizeof(detailBuf), "%.0f°C  |  %lu s  |  %.0f g", preview.temperature,
+                         static_cast<unsigned long>(preview.getTotalDuration()), preview.getTotalVolume());
                 details = detailBuf;
             }
         }
         lv_label_set_text(portraitPickerNameLabel, name.c_str());
         lv_label_set_text(portraitPickerDetailsLabel, details.c_str());
     } else {
+        lv_obj_clear_flag(portraitMainPanel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(portraitPickerPanel, LV_OBJ_FLAG_HIDDEN);
     }
 
     if (active) {
         lv_obj_add_flag(portraitTargetTempLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitTempDownButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(portraitTempUpButton, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_clear_flag(portraitTargetTempLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitTempDownButton, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(portraitTempUpButton, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
@@ -842,6 +846,8 @@ void DefaultUI::portraitStartStopEvent(lv_event_t *e) {
         self->controller->deactivate();
         self->controller->clear();
     } else {
+        if (self->controller->getMode() != MODE_BREW)
+            self->controller->setMode(MODE_BREW);
         self->controller->activate();
     }
     self->rerender = true;
