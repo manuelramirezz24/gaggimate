@@ -86,9 +86,8 @@ void beginLvglHelper(Display &board, bool debug) {
     disp_drv.ver_res = board.height();
     disp_drv.flush_cb = disp_flush;
     disp_drv.draw_buf = &draw_buf;
-#ifdef GAGGIMATE_WAVESHARE_164_V1
-    // The 1.64-inch target scales the complete 480x480 UI framebuffer into a
-    // centered 280x280 square on its landscape panel.
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    // Portrait UI uses a full 280x456 framebuffer on the native panel.
     disp_drv.full_refresh = 1;
 #else
     disp_drv.full_refresh = 0;
