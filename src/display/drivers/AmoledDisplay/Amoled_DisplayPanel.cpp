@@ -13,10 +13,6 @@ Amoled_DisplayPanel::Amoled_DisplayPanel(const AmoledHwConfig &hw_config)
 
 Amoled_DisplayPanel::~Amoled_DisplayPanel() {
     uninstallSD();
-#ifdef GAGGIMATE_WAVESHARE_164_V1_1
-    free(scaledBuffer);
-    scaledBuffer = nullptr;
-#endif
 
     if (_touchDrv) {
         delete _touchDrv;
@@ -162,28 +158,8 @@ uint8_t Amoled_DisplayPanel::getPoint(int16_t *x_array, int16_t *y_array, uint8_
     uint8_t points = _touchDrv->getPoint(x_array, y_array, get_point);
 
     for (uint8_t i = 0; i < points; i++) {
-#ifdef GAGGIMATE_WAVESHARE_164_V1_1
-        // LCD GRAM offset is a display alignment correction, not a touch-panel
-        // coordinate correction. The FT3168 reports the native touch surface.
-        const int16_t rawX = x_array[i];
-        const int16_t rawY = y_array[i];
-#else
         int16_t rawX = x_array[i] + hwConfig.lcd_gram_offset_x;
         int16_t rawY = y_array[i] + hwConfig.lcd_gram_offset_y;
-#endif
-
-#ifdef GAGGIMATE_WAVESHARE_164_V1_1
-        // Keep the physical panel in portrait (280x456). The square GaggiMate
-        // UI occupies the centered 280x280 region, with 88 px bars top and bottom.
-        constexpr int16_t UI_OFFSET_Y = 88;
-        constexpr int16_t PANEL_SIDE = 280;
-        if (rawX < 0 || rawX >= PANEL_SIDE || rawY < UI_OFFSET_Y ||
-            rawY >= UI_OFFSET_Y + PANEL_SIDE) {
-            return 0;
-        }
-        x_array[i] = (rawX * 480) / PANEL_SIDE;
-        y_array[i] = ((rawY - UI_OFFSET_Y) * 480) / PANEL_SIDE;
-#else
         switch (_rotation) {
         case 1: // 90°
             x_array[i] = rawY;
@@ -237,27 +213,7 @@ void Amoled_DisplayPanel::pushColors(uint16_t x, uint16_t y, uint16_t width, uin
     if (!displayBus || !display || data == nullptr) {
         return;
     }
-#ifdef GAGGIMATE_WAVESHARE_164_V1_1
-    // LVGL is configured for a full 480x480 frame. Downsample that frame to
-    // 280x280 and center it vertically on the native 280x456 portrait panel.
-    constexpr uint16_t UI_SIDE = 480;
-    constexpr uint16_t PANEL_SIDE = 280;
-    constexpr uint16_t DEST_Y = 88;
-    if (scaledBuffer == nullptr) {
-        return;
-    }
-    for (uint16_t destY = 0; destY < PANEL_SIDE; ++destY) {
-        const uint16_t srcY = (static_cast<uint32_t>(destY) * UI_SIDE) / PANEL_SIDE;
-        for (uint16_t destX = 0; destX < PANEL_SIDE; ++destX) {
-            const uint16_t srcX = (static_cast<uint32_t>(destX) * UI_SIDE) / PANEL_SIDE;
-            scaledBuffer[static_cast<size_t>(destY) * PANEL_SIDE + destX] =
-                data[static_cast<size_t>(srcY) * UI_SIDE + srcX];
-        }
-    }
-    display->draw16bitRGBBitmap(0, DEST_Y, scaledBuffer, PANEL_SIDE, PANEL_SIDE);
-#else
     display->draw16bitRGBBitmap(x, y, data, width, height);
-#endif
 }
 
 void Amoled_DisplayPanel::setRotation(uint8_t rotation) {
@@ -331,13 +287,6 @@ bool Amoled_DisplayPanel::initDisplay(Amoled_Display_Panel_Color_Order colorOrde
     switch (panelType) {
     case DISPLAY_1_64_INCHES:
         setRotation(hwConfig.rotation);
-#ifdef GAGGIMATE_WAVESHARE_164_V1_1
-        scaledBuffer = static_cast<uint16_t *>(ps_malloc(280U * 280U * sizeof(uint16_t)));
-        if (scaledBuffer == nullptr) {
-            ESP_LOGE("Amoled_DisplayPanel", "Unable to allocate 1.64-inch display scaling buffer");
-            return false;
-        }
-#endif
         break;
     case DISPLAY_1_75_INCHES:
         setRotation(hwConfig.rotation);
