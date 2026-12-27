@@ -792,10 +792,19 @@ void DefaultUI::buildPortraitUI() {
     portraitActionButtonLabel = lv_obj_get_child(actionButton, 0);
     lv_obj_set_style_text_color(portraitActionButtonLabel, background, LV_PART_MAIN);
 
-    portraitButton(portraitMainPanel, "FLUSH", 14, 435, 118, 42, panel,
-                   portraitFlushPressedEvent, this, 16);
-    lv_obj_t *flushButton = lv_obj_get_child(portraitMainPanel, lv_obj_get_child_cnt(portraitMainPanel) - 1);
+    lv_obj_t *flushButton = lv_btn_create(portraitMainPanel);
+    lv_obj_set_pos(flushButton, 14, 435);
+    lv_obj_set_size(flushButton, 118, 42);
+    lv_obj_set_style_radius(flushButton, 12, LV_PART_MAIN);
+    lv_obj_set_style_border_width(flushButton, 0, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(flushButton, panel, LV_PART_MAIN);
+    lv_obj_add_event_cb(flushButton, portraitFlushPressedEvent, LV_EVENT_PRESSED, this);
     lv_obj_add_event_cb(flushButton, portraitFlushReleasedEvent, LV_EVENT_RELEASED, this);
+    lv_obj_t *flushLabel = lv_label_create(flushButton);
+    lv_label_set_text(flushLabel, "HOLD TO FLUSH");
+    lv_obj_set_style_text_font(flushLabel, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_color(flushLabel, white, LV_PART_MAIN);
+    lv_obj_center(flushLabel);
 
     portraitTargetTempLabel = portraitLabel(portraitMainPanel, "TARGET TEMP  --°C", 14, 490, 150, 24,
                                              &lv_font_montserrat_14, white);
