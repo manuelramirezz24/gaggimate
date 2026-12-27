@@ -635,6 +635,9 @@ void DefaultUI::changeBrewScreenMode(BrewScreenState state) {
 void DefaultUI::onProfileSwitch() {
 #ifdef GAGGIMATE_WAVESHARE_164_V1_1
     currentProfileIdx = 0;
+    portraitWifiOpen = false;
+    portraitMenuOpen = false;
+    portraitModesOpen = false;
     portraitProfilePicker = true;
     rerender = true;
     return;
@@ -1205,6 +1208,7 @@ void DefaultUI::portraitNavBrewEvent(lv_event_t *e) {
 }
 void DefaultUI::portraitNavModesEvent(lv_event_t *e) {
     auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitWifiOpen = false;
     self->portraitMenuOpen = true;
     self->portraitModesOpen = true;
     lv_label_set_text(self->portraitMenuTitleLabel, "SELECT MODE");
@@ -1216,6 +1220,7 @@ void DefaultUI::portraitNavProfilesEvent(lv_event_t *e) {
 }
 void DefaultUI::portraitNavMenuEvent(lv_event_t *e) {
     auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
+    self->portraitWifiOpen = false;
     self->portraitMenuOpen = true;
     self->portraitModesOpen = false;
     lv_label_set_text(self->portraitMenuTitleLabel, "GAGGIMATE MENU");
@@ -1299,7 +1304,8 @@ void DefaultUI::portraitActionPressedEvent(lv_event_t *e) {
 }
 void DefaultUI::portraitActionLongPressedEvent(lv_event_t *e) {
     auto *self = static_cast<DefaultUI *>(lv_event_get_user_data(e));
-    if (self->currentScreen != SCREEN_ID_BREW_SCREEN || self->controller->isActive())
+    if ((self->currentScreen != SCREEN_ID_BREW_SCREEN && self->currentScreen != SCREEN_ID_STATUS_SCREEN) ||
+        self->controller->isActive())
         return;
     self->portraitActionLongPressConsumed = true;
     // Holding the idle brew button starts a flush; the release ends it.
