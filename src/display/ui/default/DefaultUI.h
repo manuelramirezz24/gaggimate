@@ -87,6 +87,32 @@ class DefaultUI {
   private:
     void setupPanel();
     void setupState();
+#ifdef GAGGIMATE_WAVESHARE_164_V1_1
+    void buildPortraitUI();
+    void renderPortraitUI();
+    static void portraitStartStopEvent(lv_event_t *e);
+    static void portraitProfileOpenEvent(lv_event_t *e);
+    static void portraitProfilePreviousEvent(lv_event_t *e);
+    static void portraitProfileNextEvent(lv_event_t *e);
+    static void portraitProfileSelectEvent(lv_event_t *e);
+    static void portraitProfileBackEvent(lv_event_t *e);
+    static void portraitTempLowerEvent(lv_event_t *e);
+    static void portraitTempRaiseEvent(lv_event_t *e);
+    lv_obj_t *portraitScreen = nullptr;
+    lv_obj_t *portraitStatusLabel = nullptr;
+    lv_obj_t *portraitTempLabel = nullptr;
+    lv_obj_t *portraitPressureLabel = nullptr;
+    lv_obj_t *portraitTargetTempLabel = nullptr;
+    lv_obj_t *portraitProfileNameLabel = nullptr;
+    lv_obj_t *portraitProfileDetailsLabel = nullptr;
+    lv_obj_t *portraitWeightLabel = nullptr;
+    lv_obj_t *portraitActionButtonLabel = nullptr;
+    lv_obj_t *portraitPickerPanel = nullptr;
+    lv_obj_t *portraitPickerNameLabel = nullptr;
+    lv_obj_t *portraitPickerDetailsLabel = nullptr;
+    bool portraitReady = false;
+    bool portraitProfilePicker = false;
+#endif
 
     void handleScreenChange();
     void updateAccessQrCode(lv_obj_t *qrcode);
