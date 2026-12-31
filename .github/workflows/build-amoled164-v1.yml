@@ -1,4 +1,4 @@
-name: Build Waveshare AMOLED 1.64 V1.1 firmware
+name: Build Waveshare AMOLED 1.64 V1.1 firmware # Manual rebuild trigger
 
 on:
   push:
