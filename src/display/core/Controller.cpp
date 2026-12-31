@@ -21,6 +21,7 @@
 #include <display/plugins/LedControlPlugin.h>
 #include <display/plugins/SetupWizardPlugin.h>
 #ifndef GAGGIMATE_S3ZERO_HEADLESS
+// Keep shot recording available on the Waveshare AMOLED build.
 #include <display/plugins/ShotHistoryPlugin.h>
 #endif
 #include <display/plugins/SmartDosePlugin.h>
